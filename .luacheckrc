@@ -28,7 +28,7 @@ read_globals = {
     "C_BattleNet", "C_ChatInfo", "C_FriendList", "C_PartyInfo", "C_Sound", "C_Timer",
     "ChatFrameUtil", "Menu", "MenuResponse", "MenuUtil", "Settings",
     -- functions
-    "Ambiguate", "BNGetNumFriends", "BNInviteFriend", "BNSendWhisper", "CanGuildInvite",
+    "Ambiguate", "BNGetNumFriends", "BNInviteFriend", "BNSendGameData", "BNSendWhisper", "CanGuildInvite",
     "ChatEdit_InsertLink", "ChatFrame_AddMessageEventFilter", "CreateColor", "CreateFont", "CreateFontFamily", "CreateFrame",
     "FriendsFrame_InviteOrRequestToJoin", "GetCursorPosition", "GetNormalizedRealmName", "GetNumWhoResults",
     "GetGuildRosterInfo", "GetNumGuildMembers", "GetPlayerInfoByGUID","GetRealmID", "GetRealmName", "GetTime", "GetWhoInfo", "InCombatLockdown",

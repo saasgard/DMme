@@ -372,9 +372,7 @@ end
 function Emoji.LayoutButton(f)
     local on = Emoji.On()
     f.emojiBtn:SetShown(on)
-    f.edit:ClearAllPoints()
-    f.edit:SetPoint("TOPLEFT", 8, 0)
-    f.edit:SetPoint("BOTTOMRIGHT", on and -26 or -8, 0)
+    ns.LayoutInput(f)
     if not on and Emoji.picker and Emoji.picker.owner == f then Emoji.picker:Hide() end
 end
 
@@ -488,6 +486,55 @@ local function ApplyPosition(f)
     end
 end
 
+-- The box you type in: one line high, grows with the text up to
+-- MAX_INPUT_LINES (less in a low window, so messages stay visible) and
+-- scrolls after that. The message area above it makes room.
+local MAX_INPUT_LINES = 6
+
+-- scroll so the line with the cursor is in view
+local function ScrollToCursor(f)
+    local sf = f.inputScroll
+    local height = f.inputShown or sf:GetHeight()
+    local range = math.max(0, f.edit:GetHeight() - height)
+    local top, y, h = sf:GetVerticalScroll(), f.cursorY or 0, f.cursorH or 0
+    if y < top then
+        top = y
+    elseif y + h > top + height then
+        top = y + h - height
+    end
+    sf:SetVerticalScroll(math.max(0, math.min(top, range)))
+end
+
+function ns.LayoutInput(f)
+    local compact = ns.DB.compact
+    local pad, gap, base = compact and 4 or 8, compact and 4 or 6, compact and 20 or 24
+    local _, line = msgFont:GetFont()
+    line = line or 14
+    local textH = f.edit:GetText() == "" and line or math.max(line, f.edit:GetHeight())
+    local maxH = math.min(MAX_INPUT_LINES * line + 8, f:GetHeight() - HeaderH() - 90)
+    local boxH = base
+    if textH > line * 1.5 then boxH = math.max(base, math.min(textH + 8, maxH)) end
+    local shown = math.min(textH, boxH > base and boxH - 8 or boxH)
+    f.inputShown = shown
+
+    f.inputBox:SetHeight(boxH)
+    f.inset:SetPoint("BOTTOMRIGHT", f.body, "BOTTOMRIGHT", -pad, pad + boxH + gap)
+
+    -- emoji button and part counter stay on the bottom line
+    local right = Emoji.On() and 26 or 8
+    f.emojiBtn:ClearAllPoints()
+    f.emojiBtn:SetPoint("BOTTOMRIGHT", -4, (base - 18) / 2)
+    f.partCount:ClearAllPoints()
+    f.partCount:SetPoint("RIGHT", f.inputBox, "BOTTOMRIGHT", -right, base / 2)
+    if f.partCount:IsShown() then right = right + 24 end
+
+    local v = (boxH - shown) / 2
+    f.inputScroll:ClearAllPoints()
+    f.inputScroll:SetPoint("TOPLEFT", 8, -v)
+    f.inputScroll:SetPoint("BOTTOMRIGHT", -right, v)
+    ScrollToCursor(f)
+end
+
 -- Lay out a whisper window: header size (compact mode), action buttons
 -- (a row of text buttons under the header, or icons in the header next to
 -- the gear) and the message / input areas. Called on creation and whenever
@@ -560,11 +607,8 @@ local function LayoutButtons(f)
     end
 
     -- message area and input box
-    local inputH = compact and 20 or 24
-    local gap = compact and 4 or 6
     f.inset:ClearAllPoints()
     f.inset:SetPoint("TOPLEFT", f.body, "TOPLEFT", pad, prevText and (compact and -28 or -33) or -pad)
-    f.inset:SetPoint("BOTTOMRIGHT", f.body, "BOTTOMRIGHT", -pad, pad + inputH + gap)
     local mx, my = compact and 4 or 7, compact and 3 or 6
     local searching = f.searchBar and f.searchBar:IsShown()
     if f.searchBar then
@@ -578,7 +622,7 @@ local function LayoutButtons(f)
     f.inputBox:ClearAllPoints()
     f.inputBox:SetPoint("BOTTOMLEFT", pad, pad)
     f.inputBox:SetPoint("BOTTOMRIGHT", -(pad + 16), pad)
-    f.inputBox:SetHeight(inputH)
+    ns.LayoutInput(f) -- height, and the bottom of the message area
 end
 
 local function UpdateTitle(f)
@@ -1110,12 +1154,15 @@ local function CreateWindow(key)
     Skin(inputBox, "input")
     f.inputBox = inputBox
 
-    local edit = CreateFrame("EditBox", nil, inputBox)
-    edit:SetPoint("TOPLEFT", 8, 0)
-    edit:SetPoint("BOTTOMRIGHT", -8, 0)
+    local inputScroll = CreateFrame("ScrollFrame", nil, inputBox) -- placed by LayoutInput
+    f.inputScroll = inputScroll
+    local edit = CreateFrame("EditBox", nil, inputScroll)
+    edit:SetMultiLine(true)
+    edit:SetWidth(300) -- follows inputScroll
     edit:SetFontObject(msgFont)
+    inputScroll:SetScrollChild(edit)
     edit:SetAutoFocus(false)
-    edit:SetMaxLetters(255)
+    edit:SetMaxLetters(ns.MAX_MESSAGE)
     edit:SetTextInsets(0, 0, 0, 0)
     -- arrow keys reach OnArrowPressed (Up / Down: sent messages, see below)
     edit:SetAltArrowKeyMode(false)
@@ -1137,7 +1184,27 @@ local function CreateWindow(key)
     emojiBtn:SetScript("OnLeave", function() et:SetDesaturated(true); et:SetAlpha(0.7); GameTooltip:Hide() end)
     emojiBtn:SetScript("OnClick", function(self) Emoji.TogglePicker(f, self) end)
     f.emojiBtn = emojiBtn
+
+    -- "x2": a long message, will be sent as 2 whispers
+    local partCount = inputBox:CreateFontString(nil, "OVERLAY", "GameFontDisableSmall")
+    partCount:Hide()
+    f.partCount = partCount
     Emoji.LayoutButton(f)
+
+    inputScroll:SetScript("OnSizeChanged", function(_, w)
+        if w > 0 and math.abs(w - edit:GetWidth()) > 0.5 then edit:SetWidth(w) end
+    end)
+    inputScroll:EnableMouseWheel(true)
+    inputScroll:SetScript("OnMouseWheel", function(self, delta)
+        local range = math.max(0, edit:GetHeight() - self:GetHeight())
+        self:SetVerticalScroll(math.max(0, math.min(self:GetVerticalScroll() - delta * 20, range)))
+    end)
+    edit:SetScript("OnSizeChanged", function() ns.LayoutInput(f) end)
+    f:HookScript("OnSizeChanged", function() ns.LayoutInput(f) end)
+    edit:SetScript("OnCursorChanged", function(_, _, y, _, h)
+        f.cursorY, f.cursorH = -y, h
+        ScrollToCursor(f)
+    end)
 
     local placeholder = inputBox:CreateFontString(nil, "OVERLAY", "GameFontDisableSmall")
     placeholder:SetPoint("LEFT", 9, 0)
@@ -1150,6 +1217,20 @@ local function CreateWindow(key)
 
     edit:SetScript("OnTextChanged", function(self, userInput)
         placeholder:SetShown(self:GetText() == "" and not self:HasFocus())
+        -- a whisper is one line: pasted line breaks become spaces
+        local text = self:GetText()
+        if text:find("[\r\n]") then
+            local pos = self:GetCursorPosition()
+            self:SetText(text:match("%S") and (text:gsub("[\r\n]+", " ")) or "")
+            self:SetCursorPosition(pos)
+            return
+        end
+        local n = #ns.SplitMessage(text)
+        partCount:SetText("x" .. n)
+        if partCount:IsShown() ~= (n > 1) then
+            partCount:SetShown(n > 1)
+        end
+        ns.LayoutInput(f)
         if userInput then f.histPos = nil end -- typing: Up starts from the newest again
     end)
 
@@ -1158,6 +1239,9 @@ local function CreateWindow(key)
     -- brings back what you were typing.
     edit:SetScript("OnArrowPressed", function(self, k)
         if k ~= "UP" and k ~= "DOWN" then return end
+        -- several lines of your own text: the keys move between the lines
+        local _, line = msgFont:GetFont()
+        if not f.histPos and self:GetText() ~= "" and self:GetHeight() > (line or 14) * 1.5 then return end
         local sent = {}
         local s = ns.session[f.key]
         for _, e in ipairs(s and s.lines or {}) do
@@ -1192,8 +1276,8 @@ local function CreateWindow(key)
         inputBox:SetBackdropBorderColor(unpack(C.border))
     end)
     edit:SetScript("OnEnterPressed", function(self)
-        local text = self:GetText()
-        if text and text:match("%S") then
+        local text = (self:GetText() or ""):gsub("[\r\n]+", " ")
+        if text:match("%S") then
             if f.searchBar:IsShown() then SetSearch(f, false) end -- back to the conversation
             SendWhisperTo(f.key, text)
         end

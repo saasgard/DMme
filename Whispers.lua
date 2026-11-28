@@ -460,7 +460,7 @@ local function AddLine(key, text, incoming, guid, censoredLine)
         -- minimap badge/list show it; the window picks this up when opened
         if incoming then s.unread = (s.unread or 0) + 1 end
         ns.UpdateSessionUI()
-        return
+        return entry
     end
 
     f.lastActivity = GetTime() -- keeps the window from fading (Settings > General)
@@ -486,7 +486,78 @@ local function AddLine(key, text, incoming, guid, censoredLine)
     end
     if ns.DB.tabbed then ns.RefreshTabs() end
     ns.UpdateSessionUI()
+    return entry
 end
+
+-- Redraw a conversation after a line in it changed, without moving the view
+-- if you scrolled up to read.
+local function RedrawLines(key)
+    local f = windows[key]
+    if f then
+        f.lastActivity = GetTime()
+        local msg = f.msg
+        local offset = not msg:AtBottom() and msg.GetScrollOffset and msg:GetScrollOffset()
+        FillMessages(f)
+        if offset and msg.SetScrollOffset then msg:SetScrollOffset(offset) end
+    end
+    if ns.DB.logEnabled and ns.hist and ns.hist:IsShown() then ns.hist:Refresh() end
+    ns.UpdateSessionUI()
+end
+
+-- A whisper came in or went out. The next part of a long message is added to
+-- the line its first part made: returns true (no new line, sound or unread).
+local function AddOrJoin(key, text, incoming, guid, censoredLine)
+    local g, n
+    -- (a censored line gets its real text later: never joined)
+    if not censoredLine then g, n = ns.MatchPart(key, incoming, text) end
+    if g and n > 1 and g.entry then
+        local s = ns.session[key]
+        for _, e in ipairs(s and s.lines or {}) do
+            if e == g.entry then
+                e.m = ns.JoinText(g, n, e.m, text)
+                s.t, s.text, s.incoming = time(), e.m, incoming
+                RedrawLines(key)
+                return true
+            end
+        end
+    end
+    local entry = AddLine(key, text, incoming, guid, censoredLine)
+    if g and n == 1 then
+        g.entry = entry
+        if not incoming then ns.SendHeader(key, g) end
+    end
+    return false
+end
+
+-- Their DMme says which of their whispers are one long message.
+local joinEvents = CreateFrame("Frame")
+joinEvents:RegisterEvent("CHAT_MSG_ADDON")
+pcall(joinEvents.RegisterEvent, joinEvents, "BN_CHAT_MSG_ADDON")
+if C_ChatInfo and C_ChatInfo.RegisterAddonMessagePrefix then
+    C_ChatInfo.RegisterAddonMessagePrefix("DMme")
+end
+joinEvents:SetScript("OnEvent", function(_, event, prefix, text, channel, sender)
+    if not ns.DB or AnySecret(prefix, text, channel, sender) or prefix ~= "DMme" then return end
+    local key
+    if event == "BN_CHAT_MSG_ADDON" then
+        key = ns.HeaderKeyBN(sender)
+    elseif channel == "WHISPER" then
+        key = ns.HeaderKey(sender)
+    end
+    if not key then return end
+    local s = ns.session[key]
+    local joined, entry = ns.ReadHeader(key, text, s and s.lines)
+    if not joined or not next(joined) then return end
+    -- those lines are part of an earlier one now
+    if joined[s.lines[#s.lines]] then s.text = entry.m end -- whisper list preview
+    local log = ns.DB.log[key]
+    for _, list in ipairs({ s.lines, log and log.entries or {} }) do
+        for i = #list, math.max(1, #list - 120), -1 do
+            if joined[list[i]] then table.remove(list, i) end
+        end
+    end
+    RedrawLines(key)
+end)
 
 -- "Message from X is potentially inappropriate. [Show Message]": clicking
 -- Show Message makes the game re-draw that line in its own chat windows only,
@@ -829,7 +900,7 @@ events:SetScript("OnEvent", function(self, event, ...)
         local lineID = select(11, ...)
         local censored = C_ChatInfo and C_ChatInfo.IsChatLineCensored and not IsSecret(lineID)
             and type(lineID) == "number" and C_ChatInfo.IsChatLineCensored(lineID)
-        AddLine(key, text, true, guid, censored and lineID or nil)
+        if AddOrJoin(key, text, true, guid, censored and lineID or nil) then return end
         PlayWhisperSound(false, isBN)
         if ns.OnIncoming then ns.OnIncoming(key) end -- taskbar flash, busy auto-reply (Extras.lua)
         if not ns.DB.logEnabled and not ns.DB.hintShown then
@@ -837,7 +908,7 @@ events:SetScript("OnEvent", function(self, event, ...)
             Print("Tip: type |cffffd100/dm log|r to save whisper history, and |cffffd100/dm history|r to browse it.")
         end
     else -- *_WHISPER_INFORM (you whispered someone)
-        AddLine(key, text, false, guid)
+        AddOrJoin(key, text, false, guid)
     end
 end)
 

@@ -172,5 +172,71 @@ eq(ns.DB.guids.Logged, "g2", "kept: has saved history")
 eq(ns.DB.guids.New, "g3", "kept: seen recently")
 eq(ns.DB.seen.Fresh ~= nil, true, "unseen entries start their 30 days now")
 
+----------------------------------------------------------------------
+-- Long messages (sent as several whispers)
+----------------------------------------------------------------------
+local word = ("a"):rep(99) .. " " -- 100 bytes
+local parts = ns.SplitMessage(("a"):rep(255))
+eq(#parts, 1, "255 bytes fit in one whisper")
+parts = ns.SplitMessage(word:rep(5))
+eq(#parts, 3, "long message is split at spaces")
+eq(parts[1], word .. ("a"):rep(99), "no space at the end of a part")
+eq(parts[3], ("a"):rep(99), "last part")
+parts = ns.SplitMessage(("a"):rep(255) .. " b")
+eq(#parts, 2, "a space right after a full part")
+eq(parts[1], ("a"):rep(255), "full part before the space")
+eq(parts[2], "b", "text after a full part")
+parts = ns.SplitMessage(("a"):rep(600))
+eq(#parts, 3, "one very long word is cut")
+eq(parts[1] .. parts[2] .. parts[3], ("a"):rep(600), "nothing lost from a very long word")
+parts = ns.SplitMessage(("\208\180"):rep(200))
+eq(#parts[1], 254, "never cut inside a multi-byte character")
+parts = ns.SplitMessage(("a"):rep(254) .. "||b")
+eq(parts[2], "||b", "never cut inside a || escape")
+local link = "|cff0070dd|Hitem:19019::::|h[Some Long Sword]|h|r"
+parts = ns.SplitMessage(("a "):rep(120) .. link .. " ok")
+eq(parts[2], link .. " ok", "a link moves to the next part whole")
+eq(#ns.SplitMessage((" "):rep(300)), 0, "only spaces: nothing to send")
+
+----------------------------------------------------------------------
+-- Joining long messages again
+----------------------------------------------------------------------
+local long = ("word "):rep(80) .. ("x"):rep(300) .. "  the end"
+local function joinAll(text)
+    local ps, sp = ns.SplitMessage(text)
+    local r = ps[1]
+    for i = 2, #ps do r = ns.JoinText({ spaced = sp }, i, r, ps[i]) end
+    return r
+end
+eq(joinAll(long), long, "split and joined: same text")
+eq(joinAll(("a"):rep(255) .. " b"), ("a"):rep(255) .. " b", "joined: space at the cut")
+local ps, sp = ns.SplitMessage(long)
+local sums = {}
+for i, t in ipairs(ps) do sums[i] = ns.Checksum(t) end
+local header = ns.MakeHeader(sums, sp)
+eq(#header <= 255, true, "header fits in an addon message")
+local function theirs(t) return { t = time(), i = true, m = t } end
+-- header before the whispers
+eq(next(ns.ReadHeader("Ann", header, {})), nil, "header first: nothing to join yet")
+local g, n = ns.MatchPart("Ann", true, ps[1])
+eq(g and n, 1, "first part matches")
+eq(ns.MatchPart("Ann", true, "something else"), nil, "other whispers stay separate")
+eq(ns.MatchPart("Cat", true, ps[2]), nil, "another person's whisper isn't joined")
+eq(ns.MatchPart("Ann", false, ps[2]), nil, "your own whisper isn't joined")
+eq(select(2, ns.MatchPart("Ann", true, ps[2])), 2, "second part matches")
+-- header after some of the whispers
+local lines = { theirs("hi"), theirs(ps[1]), { t = time(), m = "mine" }, theirs(ps[2]) }
+local joined, entry = ns.ReadHeader("Dan", header, lines)
+eq(entry, lines[2], "late header: first part found")
+eq(joined[lines[4]], true, "late header: second part joined")
+eq(joined[lines[3]], nil, "late header: your line untouched")
+eq(select(2, ns.MatchPart("Dan", true, ps[3])), 3, "late header: the next part follows")
+local hidden = theirs(ps[1])
+hidden.cl = 1
+eq(select(2, ns.ReadHeader("Eve", header, { hidden })), nil, "a censored line is never joined")
+eq(ns.ReadHeader("Ann", "J1garbage", {}), nil, "broken header ignored")
+eq(ns.ReadHeader("Ann", "J1" .. ("sabcdef"):rep(31), {}), nil, "too many parts ignored")
+eq(ns.MakeHeader({ "abcdef", "012345" }, { false, true }), "J1-abcdefs012345", "header format")
+
 print(("%d passed, %d failed"):format(passed, failed))
 if failed > 0 then os.exit(1) end

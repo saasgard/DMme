@@ -499,6 +499,8 @@ local function GetBNCharacter(key)
     return FullName(name)
 end
 
+ns.GetBNGame = GetBNGame
+
 -- Character to use for invite/who: the name itself, or the character a
 -- Battle.net friend is currently playing.
 local function ResolveTarget(key)
@@ -508,17 +510,292 @@ local function ResolveTarget(key)
     return c
 end
 
--- Send a whisper to a key (character or Battle.net).
-local function SendWhisperTo(key, text)
+-- Whispers are limited to 255 bytes by the game, so longer messages are sent
+-- as several whispers. SplitMessage cuts the text at spaces where it can, and
+-- never inside a link, a || escape or a multi-byte character. Also returns,
+-- for each part, whether there was a space before it (to join them again).
+local MAX_WHISPER = 255
+ns.MAX_MESSAGE = 1000 -- longest text the whisper box takes
+local ATOMS = { -- parts of a message that must stay whole
+    "^|c[^|]*|H.-|h.-|h|r", "^|H.-|h.-|h", "^||", "^|T.-|t", "^|A.-|a", "^|K.-|k",
+    "^|c%x%x%x%x%x%x%x%x", "^|r", "^[%z\1-\127\192-\255][\128-\191]*",
+}
+
+local function SplitMessage(text)
+    if #text <= MAX_WHISPER then return { text } end
+    local parts, cur, brk = {}, "", nil -- brk: end of the last space in cur
+    local spaced, gap = {}, false
+    local function Add(s)
+        local t = s:match("^%s*(.-)%s*$")
+        if t ~= "" then
+            parts[#parts + 1] = t
+            spaced[#parts] = gap
+            gap = false
+        end
+        if s:find("%s$") then gap = true end
+    end
+    local i = 1
+    while i <= #text do
+        local atom
+        for _, p in ipairs(ATOMS) do
+            atom = text:match(p, i)
+            if atom then break end
+        end
+        atom = atom or text:sub(i, i)
+        i = i + #atom
+        local space = atom:find("^%s$") ~= nil
+        -- (a space that doesn't fit is dropped: the text before it is whole)
+        while cur ~= "" and #cur + #atom > MAX_WHISPER do
+            if brk and not space then
+                Add(cur:sub(1, brk))
+                cur = cur:sub(brk + 1)
+            else
+                Add(cur)
+                cur = ""
+            end
+            brk = nil
+        end
+        if space and cur == "" then
+            gap = true
+        else
+            cur = cur .. atom
+            if space then brk = #cur end
+        end
+    end
+    Add(cur)
+    return parts, spaced
+end
+ns.SplitMessage = SplitMessage
+
+----------------------------------------------------------------------
+-- Joining the parts of a long message again. Both DMmes know what parts
+-- to expect: yours because it sent them, theirs from a hidden addon message
+-- ("header") with a checksum of every part. Anything that doesn't match is
+-- shown as a normal line, so a missing or wrong header never loses text.
+----------------------------------------------------------------------
+local ADDON_PREFIX = "DMme"
+local JOIN_SECONDS = 60 -- a part this long after the one before isn't joined
+local MAX_PARTS = 30
+local groups = {} -- [direction .. key] = { { sums, spaced, next, t, entry }, ... }
+
+local function Checksum(text)
+    local h = 5381
+    text = ns.PlainText(text) -- the server may rewrite the codes inside links
+    for i = 1, #text do h = (h * 33 + text:byte(i)) % 16777216 end
+    return ("%06x"):format(h)
+end
+ns.Checksum = Checksum -- (for tests/run.lua)
+
+-- the groups of a conversation that still wait for parts
+local function OpenGroups(key, incoming)
+    local id = (incoming and "<" or ">") .. key
+    local list = groups[id]
+    if not list then list = {}; groups[id] = list end
+    for i = #list, 1, -1 do
+        local g = list[i]
+        if g.next > #g.sums or GetTime() - g.t > JOIN_SECONDS then table.remove(list, i) end
+    end
+    return list
+end
+
+local function AddGroup(key, incoming, sums, spaced)
+    local list = OpenGroups(key, incoming)
+    if incoming and #list >= 5 then table.remove(list, 1) end
+    local g = { sums = sums, spaced = spaced, next = 1, t = GetTime() }
+    list[#list + 1] = g
+    return g
+end
+
+-- The group this line is the next part of (and which part), or nil.
+function ns.MatchPart(key, incoming, text)
+    local list = OpenGroups(key, incoming)
+    if #list == 0 then return nil end
+    local sum = Checksum(text)
+    for _, g in ipairs(list) do
+        if g.sums[g.next] == sum then
+            local n = g.next
+            g.next, g.t = n + 1, GetTime()
+            return g, n
+        end
+    end
+end
+
+function ns.JoinText(g, n, before, text)
+    return before .. (g.spaced[n] and " " or "") .. text
+end
+
+-- Header: "J1", then per part "s" (space before it) or "-" and its checksum.
+function ns.MakeHeader(sums, spaced)
+    local t = { "J1" }
+    for i, sum in ipairs(sums) do t[#t + 1] = (spaced[i] and "s" or "-") .. sum end
+    return table.concat(t)
+end
+
+-- A header arrived. Parts that came before it are already separate lines:
+-- join those (lines: the conversation, oldest first). Returns the entries
+-- that were joined into an earlier one, and that one; nil = invalid header.
+function ns.ReadHeader(key, header, lines)
+    local body = type(header) == "string" and header:match("^J1(.+)$")
+    if not body or #body % 7 ~= 0 or #body / 7 > MAX_PARTS then return nil end
+    local sums, spaced = {}, {}
+    for i = 1, #body, 7 do
+        local s, sum = body:sub(i, i + 6):match("^([s%-])(%x%x%x%x%x%x)$")
+        if not s then return nil end
+        sums[#sums + 1] = sum
+        spaced[#sums] = s == "s"
+    end
+    if #sums < 2 then return nil end
+    local g = AddGroup(key, true, sums, spaced)
+    local joined = {}
+    lines = lines or {}
+    -- only their recent lines (never one hidden behind "[Show Message]")
+    local function Match(e, n)
+        return e.i and not e.sys and not e.cl and time() - e.t <= JOIN_SECONDS and Checksum(e.m) == sums[n]
+    end
+    local first
+    for i = #lines, math.max(1, #lines - 60), -1 do
+        if Match(lines[i], 1) then first = i; break end
+    end
+    if not first then return joined end
+    g.entry, g.next = lines[first], 2
+    for i = first + 1, #lines do
+        local e = lines[i]
+        if g.next <= #sums and Match(e, g.next) then
+            g.entry.m = ns.JoinText(g, g.next, g.entry.m, e.m)
+            joined[e] = true
+            g.next = g.next + 1
+        end
+    end
+    return joined, g.entry
+end
+
+-- Send the header, once the first part has arrived (so the player is there).
+local headerAt, noHeader = {}, {}
+function ns.SendHeader(key, g)
+    if noHeader[key] then return end
+    local header = ns.MakeHeader(g.sums, g.spaced)
+    if #header > 255 then return end
+    if IsBN(key) then
+        local game = ns.GetBNGame(key)
+        local send = (C_BattleNet and C_BattleNet.SendGameData) or BNSendGameData
+        if game and game.gameAccountID and send then
+            pcall(send, game.gameAccountID, ADDON_PREFIX, header)
+        end
+    elseif C_ChatInfo and C_ChatInfo.SendAddonMessage then
+        headerAt[key] = GetTime()
+        pcall(C_ChatInfo.SendAddonMessage, ADDON_PREFIX, header, "WHISPER", key)
+    end
+end
+
+-- "No player named ..." right after a header: the whispers themselves do
+-- arrive, so that was about the header. Don't send them headers again.
+-- (Only once per header: a second one means they really are gone.)
+function ns.HeaderBounced(key)
+    local t = headerAt[key]
+    headerAt[key] = nil
+    if not t or GetTime() - t > 3 then return false end
+    noHeader[key] = true
+    return true
+end
+
+-- Conversation a header came from (sender: character, "Name-Realm").
+function ns.HeaderKey(sender)
+    local key = FullName(sender)
+    if not key or ns.session[key] then return key end
+    -- servers with internal realm names (Forever): whispers use the plain name
+    local base, realm = key:match("^(.-)%-(.+)$")
+    if base and realm:find("Realm%d") then return base end
+    return key
+end
+
+-- ... and for Battle.net (id: game account)
+function ns.HeaderKeyBN(id)
+    if not (C_BattleNet and C_BattleNet.GetFriendAccountInfo and BNGetNumFriends) then return nil end
+    for i = 1, (BNGetNumFriends()) do
+        local a = C_BattleNet.GetFriendAccountInfo(i)
+        if a and a.battleTag then
+            local found = a.gameAccountInfo and a.gameAccountInfo.gameAccountID == id
+            if not found and C_BattleNet.GetFriendNumGameAccounts and C_BattleNet.GetFriendGameAccountInfo then
+                for j = 1, C_BattleNet.GetFriendNumGameAccounts(i) or 0 do
+                    local ga = C_BattleNet.GetFriendGameAccountInfo(i, j)
+                    if ga and ga.gameAccountID == id then found = true end
+                end
+            end
+            if found then return "BN:" .. a.battleTag end
+        end
+    end
+end
+
+-- Send one whisper (that fits) to a key. Returns false if it couldn't be sent.
+local function SendPart(key, text)
     if IsBN(key) then
         local id = BNResolve(key)
-        if id and SendBNWhisper then
-            SendBNWhisper(id, text)
-        else
+        if not (id and SendBNWhisper) then
             Print(ShortName(key) .. " is not online on Battle.net.")
+            return false
         end
+        SendBNWhisper(id, text)
     else
         SendChat(text, "WHISPER", nil, key)
+    end
+    return true
+end
+
+-- Parts of long messages still to be sent. There is a short pause between
+-- them, so they arrive in order and the server doesn't drop any.
+local PART_DELAY = 0.4
+local outbox = {} -- [key] = { parts waiting, all = the whole text }
+
+-- Put text that wasn't sent back in the whisper box, unless you are already
+-- typing something else there.
+local function GiveBack(key, text)
+    local f = windows[key]
+    if f and f.edit:GetText() == "" then f.edit:SetText(text) end
+end
+
+local function SendNext(key)
+    local q = outbox[key]
+    if not q then return end
+    if #q == 0 then outbox[key] = nil; return end
+    local ok, sent = pcall(SendPart, key, q[1])
+    if not (ok and sent) then
+        outbox[key] = nil
+        Print("The rest of your message to " .. ShortName(key) .. " could not be sent.")
+        GiveBack(key, table.concat(q, " "))
+        return
+    end
+    table.remove(q, 1)
+    C_Timer.After(PART_DELAY, function() if outbox[key] == q then SendNext(key) end end)
+end
+
+-- The player isn't there: don't send the parts still waiting.
+ns.CancelSend = function(key)
+    local q = outbox[key]
+    if not q then return end
+    outbox[key] = nil
+    GiveBack(key, q.all)
+end
+
+-- Send a whisper of any length to a key (character or Battle.net).
+local function SendWhisperTo(key, text)
+    local parts, spaced = SplitMessage(text)
+    if #parts > 1 then
+        local sums = {}
+        for i, p in ipairs(parts) do sums[i] = Checksum(p) end
+        AddGroup(key, false, sums, spaced)
+    end
+    local q = outbox[key]
+    if q then -- still sending a long one: wait behind it
+        for _, p in ipairs(parts) do q[#q + 1] = p end
+        q.all = q.all .. " " .. text
+        return
+    end
+    local first = table.remove(parts, 1)
+    if not first or not SendPart(key, first) then return end
+    if #parts > 0 then
+        parts.all = text
+        outbox[key] = parts
+        C_Timer.After(PART_DELAY, function() if outbox[key] == parts then SendNext(key) end end)
     end
 end
 
@@ -1180,16 +1457,16 @@ local function PlainText(s)
     return s
 end
 
--- A message's plain text in lower case, for searching. Cached per entry
--- (entries never change), so a search doesn't redo it for every message.
+-- A message's plain text in lower case, for searching. Cached per entry (until
+-- its text changes), so a search doesn't redo it for every message.
 local lowerCache = setmetatable({}, { __mode = "k" })
 local function SearchText(e)
-    local s = lowerCache[e]
-    if not s then
-        s = Lower(PlainText(e.m))
-        lowerCache[e] = s
+    local c = lowerCache[e]
+    if not c or c.m ~= e.m then
+        c = { m = e.m, s = Lower(PlainText(e.m)) }
+        lowerCache[e] = c
     end
-    return s
+    return c.s
 end
 
 -- entry = { t = time(), i = incoming (true/nil), m = text, me = your character }

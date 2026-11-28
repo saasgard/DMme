@@ -276,6 +276,8 @@ events:SetScript("OnEvent", function(_, event, ...)
         if AnySecret(msg) or type(msg) ~= "string" then return end
         local key = NotFoundKey(msg)
         if key then
+            if ns.HeaderBounced(key) then return end
+            ns.CancelSend(key)
             ns.AddNotice(key, "Not delivered: " .. ShortName(key) .. " is offline or the name is wrong.")
             return
         end
