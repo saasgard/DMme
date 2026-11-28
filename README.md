@@ -13,6 +13,9 @@ Works on **Retail** (12.1.5, plus the 12.1.7 PTR) and **Forever**.
 ### A window for every conversation
 Each whisper opens in a clean, compact window. You can have them all in one window with a tab per person, or keep them as separate windows you can move and resize anywhere. With just one conversation open, the tab strip hides itself.
 
+### Write longer messages
+Type up to 1000 characters. The text box grows as you type, and DMme sends a long message as several whispers, in order. You see it as one message, and so does the other person if they have DMme 1.7.0 or newer. Everyone else gets normal separate whispers.
+
 ### Search your conversations
 Click the **History** button on a window, or press Ctrl+F in the text box, to search the conversation. It finds messages from this session and from your saved history. Right-click History to open the full History window.
 
