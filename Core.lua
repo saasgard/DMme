@@ -53,6 +53,10 @@ local defaults = {
         locked = false,   -- true = can't be dragged or resized by accident
         -- pos = { x, y }  (centre, in screen units)
     },
+    buttonLook = {        -- how both buttons look
+        shape = "theme",  -- "theme" / gold / steel / circle / square / bubble
+        color = "class",  -- "class" (your class color) / pink / purple / blue / ...
+    },
     log = {},             -- [fullName] = { last = time, entries = { { t, i, m, me } } }
     positions = {},       -- [fullName] = { point, x, y, w, h, minimized }
     guids = {},           -- [fullName] = guid (for class colour / icon)
@@ -112,7 +116,6 @@ local whoAlias = {}
 ----------------------------------------------------------------------
 local WHITE = "Interface\\Buttons\\WHITE8X8"
 local MEDIA_GEAR = "Interface\\AddOns\\DMme\\Media\\gear"   -- white gear, tinted in code
-local MEDIA_ICON = "Interface\\AddOns\\DMme\\Media\\icon"   -- logo (minimap + addon list)
 local FLAT = { bgFile = WHITE, edgeFile = WHITE, edgeSize = 1 }
 local BACKDROP_TEMPLATE = BackdropTemplateMixin and "BackdropTemplate" or nil
 
@@ -1670,7 +1673,6 @@ ns.whoPending = whoPending
 ns.whoAlias = whoAlias
 ns.WHITE = WHITE
 ns.MEDIA_GEAR = MEDIA_GEAR
-ns.MEDIA_ICON = MEDIA_ICON
 -- marks pinned conversations in tabs and the whisper list (raid star: on every client)
 ns.PIN_ICON = "|TInterface\\TargetingFrame\\UI-RaidTargetingIcon_1:0|t "
 ns.FLAT = FLAT

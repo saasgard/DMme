@@ -24,7 +24,6 @@ local KeyInfo = ns.KeyInfo
 local KeyRGB = ns.KeyRGB
 local KeyTextRGB = ns.KeyTextRGB
 local KeyUnread = ns.KeyUnread
-local MEDIA_ICON = ns.MEDIA_ICON
 local OnTheme = ns.OnTheme
 local OnUIAccent = ns.OnUIAccent
 local ShortName = ns.ShortName
@@ -604,6 +603,87 @@ local function ToggleSessionPanel(anchor)
     p:Raise()
 end
 
+-- Button art (drawn by Art/source/make_buttons.py): a background, a bubble
+-- tinted in code and a glow. The textures cover 40x40, centred on the 31x31
+-- button. The ring shapes use the game's own minimap ring, so they match other
+-- addons' buttons.
+local BTN_MEDIA = "Interface\\AddOns\\DMme\\Media\\btn-"
+local BTN_ART = 40
+local BTN_SHAPE_OPTIONS = {
+    { id = "theme",  label = "Match theme" },
+    { id = "gold",   label = "Gold ring" },
+    { id = "steel",  label = "Steel ring" },
+    { id = "circle", label = "Flat circle" },
+    { id = "square", label = "Rounded square" },
+    { id = "bubble", label = "Bubble only" },
+}
+local BTN_THEME_SHAPE = { modern = "square", classic = "gold", midnight = "steel" }
+local BTN_SHAPES = {
+    gold   = { back = "face",   glow = "round",  ring = true },
+    steel  = { back = "face",   glow = "round",  ring = true, grey = true },
+    circle = { back = "circle", glow = "round" },
+    square = { back = "square", glow = "square" },
+    bubble = { glow = "bubble", scale = 1.5 },
+}
+local BTN_COLOR_OPTIONS = {
+    { id = "class",  label = "Class color" },
+    { id = "pink",   label = "Pink",   1.00, 0.50, 1.00 },
+    { id = "purple", label = "Purple", 0.68, 0.45, 1.00 },
+    { id = "blue",   label = "Blue",   0.35, 0.62, 1.00 },
+    { id = "teal",   label = "Teal",   0.25, 0.85, 0.78 },
+    { id = "green",  label = "Green",  0.40, 0.85, 0.35 },
+    { id = "gold",   label = "Gold",   1.00, 0.82, 0.15 },
+    { id = "orange", label = "Orange", 1.00, 0.55, 0.20 },
+    { id = "red",    label = "Red",    1.00, 0.30, 0.28 },
+    { id = "white",  label = "White",  1.00, 1.00, 1.00 },
+}
+
+-- shape id (never "theme") and colour for the buttons, from the settings
+local function ButtonLook()
+    local look = ns.DB and ns.DB.buttonLook
+    local shape = look and look.shape
+    if not BTN_SHAPES[shape] then shape = BTN_THEME_SHAPE[ns.DB and ns.DB.theme] or "square" end
+    local want = look and look.color or "class"
+    for _, o in ipairs(BTN_COLOR_OPTIONS) do
+        if o.id == want and o[1] then return shape, o[1], o[2], o[3] end
+    end
+    local r, g, b = ClassRGB(select(2, UnitClass("player")))
+    if not r then r, g, b = 1, 0.5, 1 end
+    return shape, r, g, b
+end
+
+-- Uses 128 px art instead of 64 when the button covers many screen pixels.
+local function UpdateButtonArt(b)
+    local id, cr, cg, cb = ButtonLook()
+    local shape = BTN_SHAPES[id]
+    local screenH
+    if GetPhysicalScreenSize then screenH = select(2, GetPhysicalScreenSize()) end
+    local size = BTN_ART * (shape.scale or 1)
+    local pixels = size * (b:GetEffectiveScale() or 1) * (screenH or 1080) / 768
+    local px = pixels > 80 and "-128" or "-64"
+    b.back:SetShown(shape.back ~= nil)
+    if shape.back then b.back:SetTexture(BTN_MEDIA .. shape.back .. px) end
+    b.bubble:SetTexture(BTN_MEDIA .. "bubble" .. px)
+    b.bubble:SetSize(size, size)
+    b.ring:SetShown(shape.ring or false)
+    b.ring:SetDesaturated(shape.grey or false)
+    b.glow:SetTexture(BTN_MEDIA .. shape.glow .. "-glow-64")
+    b.glow:SetSize(size, size)
+    b.glow:SetVertexColor(cr, cg, cb)
+    if shape.ring then
+        b.hi:SetTexture("Interface\\Minimap\\UI-Minimap-ZoomButton-Highlight")
+        b.hi:SetSize(31, 31)
+        b.hi:SetAlpha(1)
+    else
+        b.hi:SetTexture(BTN_MEDIA .. (shape.back or "bubble") .. px)
+        b.hi:SetSize(size, size)
+        b.hi:SetAlpha(0.35)
+    end
+    local shade = b.pressed and 0.75 or 1
+    b.back:SetVertexColor(shade, shade, shade)
+    b.bubble:SetVertexColor(cr * shade, cg * shade, cb * shade)
+end
+
 local function PositionMinimapButton()
     local b = mmButton
     b:ClearAllPoints()
@@ -625,6 +705,7 @@ local function PositionMinimapButton()
         local r = (Minimap:GetWidth() / 2) + 5
         b:SetPoint("CENTER", Minimap, "CENTER", math.cos(angle) * r, math.sin(angle) * r)
     end
+    UpdateButtonArt(b)
 end
 
 -- Detach the button from the minimap (free-floating) or snap it back.
@@ -641,7 +722,7 @@ local function SetMinimapDetached(detached)
     if mmButton then PositionMinimapButton() end
 end
 
--- The round DMme button: icon, unread badge, pulsing glow. Used by both the
+-- The DMme button: icon, unread badge, pulsing glow. Used by both the
 -- minimap button and the floating button (31x31; the floating one is scaled).
 local function BuildDMmeButton(name, parent)
     local b = CreateFrame("Button", name, parent)
@@ -650,20 +731,31 @@ local function BuildDMmeButton(name, parent)
     b:SetFrameLevel(8)
     b:RegisterForClicks("LeftButtonUp", "RightButtonUp", "MiddleButtonUp")
     b:RegisterForDrag("LeftButton")
-    b:SetHighlightTexture("Interface\\Minimap\\UI-Minimap-ZoomButton-Highlight")
 
-    local bg = b:CreateTexture(nil, "BACKGROUND")
-    bg:SetSize(20, 20)
-    bg:SetPoint("TOPLEFT", 7, -5)
-    bg:SetTexture("Interface\\Minimap\\UI-Minimap-Background")
-    local icon = b:CreateTexture(nil, "ARTWORK")
-    icon:SetSize(17, 17)
-    icon:SetPoint("TOPLEFT", 7, -6)
-    icon:SetTexture(MEDIA_ICON)
-    local border = b:CreateTexture(nil, "OVERLAY")
-    border:SetSize(53, 53)
-    border:SetPoint("TOPLEFT")
-    border:SetTexture("Interface\\Minimap\\MiniMap-TrackingBorder")
+    local back = b:CreateTexture(nil, "BACKGROUND")
+    back:SetSize(BTN_ART, BTN_ART)
+    back:SetPoint("CENTER")
+    b.back = back
+    local bubble = b:CreateTexture(nil, "ARTWORK")
+    bubble:SetPoint("CENTER")
+    b.bubble = bubble
+    local ring = b:CreateTexture(nil, "OVERLAY")
+    ring:SetSize(50, 50) -- the ring is the top left part of this texture
+    ring:SetPoint("TOPLEFT")
+    ring:SetTexture("Interface\\Minimap\\MiniMap-TrackingBorder")
+    b.ring = ring
+    -- lighter under the mouse, darker while pressed
+    local hi = b:CreateTexture(nil, "HIGHLIGHT")
+    hi:SetPoint("CENTER")
+    hi:SetBlendMode("ADD")
+    b.hi = hi
+    local function press(down)
+        b.pressed = down
+        UpdateButtonArt(b)
+    end
+    b:SetScript("OnMouseDown", function() press(true) end)
+    b:SetScript("OnMouseUp", function() press(false) end)
+    b:SetScript("OnHide", function() b.pressed = false end)
 
     -- unread badge
     local badge = CreateFrame("Frame", nil, b, BACKDROP_TEMPLATE)
@@ -677,32 +769,32 @@ local function BuildDMmeButton(name, parent)
     badge:Hide()
     b.badge = badge
 
-    -- pulsing pink glow while there are unread whispers
+    -- pulsing glow around the edge while there are unread whispers
     local glow = b:CreateTexture(nil, "OVERLAY", nil, 7)
-    glow:SetSize(31, 31)
-    glow:SetPoint("TOPLEFT", 0, 0)
-    glow:SetTexture("Interface\\Minimap\\UI-Minimap-ZoomButton-Highlight")
+    glow:SetPoint("CENTER")
     glow:SetBlendMode("ADD")
-    glow:SetAlpha(0)
+    glow:Hide() -- only there while it pulses
+    b.glow = glow
     OnTheme(function(classic)
-        -- pink in Dark; the game's red notification badge and a gold glow in game styles
+        UpdateButtonArt(b)
+        -- pink in Dark; the game's red notification badge in game styles
         if classic then
             badge:SetBackdropColor(0.72, 0.07, 0.04, 1)
-            glow:SetVertexColor(1, 0.82, 0.25, 1)
         else
             badge:SetBackdropColor(0.85, 0.25, 0.85, 1)
-            glow:SetVertexColor(1, 0.35, 1, 1)
         end
     end)
     local pulse = glow:CreateAnimationGroup()
     pulse:SetLooping("BOUNCE")
     local pa = pulse:CreateAnimation("Alpha")
     pa:SetFromAlpha(0)
-    pa:SetToAlpha(1)
+    pa:SetToAlpha(0.7)
     pa:SetDuration(0.6)
     pa:SetSmoothing("IN_OUT")
-    pulse:SetScript("OnStop", function() glow:SetAlpha(0) end)
-    b.glow, b.pulse = glow, pulse
+    pulse:SetScript("OnPlay", function() glow:Show() end)
+    pulse:SetScript("OnStop", function() glow:Hide() end)
+    b.pulse = pulse
+    b:SetScript("OnShow", UpdateButtonArt)
 
     -- the badge pops a little each time a new whisper arrives
     local pop = badge:CreateAnimationGroup()
@@ -801,6 +893,7 @@ local function SetFloatSize(size)
     if floatButton then
         if floatButton:GetCenter() then SaveFloatPosition(floatButton) end
         floatButton:SetScale(size / FLOAT_BASE)
+        UpdateButtonArt(floatButton)
         PositionFloatButton()
     end
     if ns.settings and ns.settings:IsShown() then ns.settings:Refresh() end
@@ -810,6 +903,7 @@ ns.CreateFloatButton = function()
     if floatButton then return end
     local b = BuildDMmeButton("DMmeFloatingButton", UIParent)
     b:SetScale((ns.DB.floatButton.size or 36) / FLOAT_BASE)
+    UpdateButtonArt(b)
     b:SetScript("OnDragStart", function(self)
         if ns.DB.floatButton.locked then return end
         GameTooltip:Hide()
@@ -850,6 +944,13 @@ local function ResetFloatButton()
     if floatButton then PositionFloatButton() end
 end
 
+-- Settings: key = "shape" or "color" (ids in BTN_SHAPE_OPTIONS / BTN_COLOR_OPTIONS)
+local function SetButtonLook(key, id)
+    ns.DB.buttonLook[key] = id
+    if mmButton then UpdateButtonArt(mmButton) end
+    if floatButton then UpdateButtonArt(floatButton) end
+end
+
 local function SetMinimapShown(show)
     ns.DB.minimap.hide = not show
     if show then
@@ -888,5 +989,8 @@ ns.ClearAllUnread = ClearAllUnread
 ns.SetMinimapDetached = SetMinimapDetached
 ns.SetMinimapShown = SetMinimapShown
 ns.SetFloatShown = SetFloatShown
+ns.SetButtonLook = SetButtonLook
+ns.BTN_SHAPE_OPTIONS = BTN_SHAPE_OPTIONS
+ns.BTN_COLOR_OPTIONS = BTN_COLOR_OPTIONS
 ns.SetFloatSize = SetFloatSize
 ns.ResetFloatButton = ResetFloatButton

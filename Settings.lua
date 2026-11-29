@@ -541,6 +541,14 @@ local function CreateSettings()
             if ns.hist and ns.hist:IsShown() then ns.hist:Refresh() end
         end)
 
+    Section("Minimap and floating button")
+    Dropdown("Button shape", ns.BTN_SHAPE_OPTIONS, function() return ns.DB.buttonLook.shape end,
+        function(id) ns.SetButtonLook("shape", id) end,
+        "Match theme: a rounded square in Dark, a gold ring in Forever\nand a steel ring in Midnight.")
+    Dropdown("Button color", ns.BTN_COLOR_OPTIONS, function() return ns.DB.buttonLook.color end,
+        function(id) ns.SetButtonLook("color", id) end,
+        "The color of the speech bubble and of the glow for unread whispers.")
+
     Section("Size")
     Stepper("Window scale", function() return string.format("%.2f", ns.DB.scale or 1) end,
         function(d) ApplyScale(math.max(0.6, math.min(1.5, (ns.DB.scale or 1) + d * 0.05))) end)
