@@ -238,5 +238,49 @@ eq(ns.ReadHeader("Ann", "J1garbage", {}), nil, "broken header ignored")
 eq(ns.ReadHeader("Ann", "J1" .. ("sabcdef"):rep(31), {}), nil, "too many parts ignored")
 eq(ns.MakeHeader({ "abcdef", "012345" }, { false, true }), "J1-abcdefs012345", "header format")
 
+----------------------------------------------------------------------
+-- Player menu: never tied to a hidden chat frame (the game closes it at once)
+----------------------------------------------------------------------
+local chatShown, modifier, opened, itemRef
+local function Frame(shown) return { IsVisible = function() return shown() end } end
+local window = Frame(function() return true end)
+DEFAULT_CHAT_FRAME = Frame(function() return chatShown end)
+IsModifierKeyDown = function() return modifier end
+UnitPopup_OpenMenu = function(which, data)
+    opened = { which = which, data = data, copyName = ns.menuCopyName }
+end
+SetItemRef = function(l) itemRef = l end
+local function click(target, button)
+    opened, itemRef = nil, nil
+    ns.HandleLink(window, target, "[x]", button)
+end
+local function nameClick()
+    opened, itemRef = nil, nil
+    ns.ShowPlayerMenu("Mrs Karma", window)
+end
+chatShown = true
+nameClick()
+eq(opened, nil, "chat visible: the game opens the menu")
+eq(itemRef, "player:Mrs Karma", "chat visible: player link")
+chatShown = false
+nameClick()
+eq(itemRef, nil, "chat hidden: not tied to the chat frame")
+eq(opened and opened.which, "FRIEND", "chat hidden: player menu")
+eq(opened and opened.data.name, "Mrs Karma", "chat hidden: whole name")
+eq(opened and opened.data.ownerFrame, window, "chat hidden: tied to the DMme window")
+eq(opened and opened.copyName, "Mrs Karma", "chat hidden: copy name still works")
+eq(ns.menuCopyName, nil, "copy name is cleared again")
+click("player:Mrs Karma:0:WHISPER", "RightButton")
+eq(opened and opened.data.name, "Mrs Karma", "chat hidden: right-click on a name link")
+click("BNplayer:|Kq1|k:7:0:BN_WHISPER:|Kq1|k", "RightButton")
+eq(opened and opened.which, "BN_FRIEND", "chat hidden: Battle.net menu")
+eq(opened and opened.data.bnetIDAccount, 7, "chat hidden: Battle.net id")
+eq(opened and opened.data.name, "|Kq1|k", "chat hidden: Battle.net name")
+click("item:19019", "RightButton")
+eq(itemRef, "item:19019", "chat hidden: item links as usual")
+modifier = true
+click("player:Mrs Karma", "RightButton")
+eq(itemRef, "player:Mrs Karma", "modified clicks as usual")
+
 print(("%d passed, %d failed"):format(passed, failed))
 if failed > 0 then os.exit(1) end

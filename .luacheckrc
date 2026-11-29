@@ -30,13 +30,13 @@ read_globals = {
     -- functions
     "Ambiguate", "BNGetNumFriends", "BNInviteFriend", "BNSendGameData", "BNSendWhisper", "CanGuildInvite",
     "ChatEdit_InsertLink", "ChatFrame_AddMessageEventFilter", "CreateColor", "CreateFont", "CreateFontFamily", "CreateFrame",
-    "FriendsFrame_InviteOrRequestToJoin", "GetCursorPosition", "GetNormalizedRealmName", "GetNumWhoResults",
+    "FriendsFrame_InviteOrRequestToJoin", "GetCursorPosition", "GetNormalizedRealmName", "GetPhysicalScreenSize", "GetNumWhoResults",
     "GetGuildRosterInfo", "GetNumGuildMembers", "GetPlayerInfoByGUID","GetRealmID", "GetRealmName", "GetTime", "GetWhoInfo", "InCombatLockdown",
     "InterfaceOptions_AddCategory", "InviteUnit", "BNet_GetBNetIDAccount", "ChatEdit_DeactivateChat", "ChatEdit_UpdateHeader", "ClearOverrideBindings", "FlashClientIcon", "GetBindingKey", "SetOverrideBinding", "ERR_CHAT_PLAYER_NOT_FOUND_S", "ERR_FRIEND_ONLINE_SS", "ERR_FRIEND_OFFLINE_S", "NUM_CHAT_WINDOWS", "OKAY", "CANCEL", "KeyBindingFrame", "KeyBindingFrame_LoadUI", "ShowUIPanel", "IsControlKeyDown", "IsGuildMember", "IsInGuild",
     "IsMetaKeyDown", "IsInGroup", "IsInRaid", "GetNumGroupMembers", "GetNumSubgroupMembers", "GetLocale",
     "IsModifierKeyDown", "IsMouseButtonDown", "IsShiftKeyDown", "MouseIsOver", "PlaySound", "SendChatMessage", "SendWho",
     "SetItemRef", "StaticPopup_Show", "UIDropDownMenu_AddButton", "UIDropDownMenu_CreateInfo",
-    "UnitClass", "UnitInParty", "UnitInRaid", "UnitIsPlayer", "UnitName", "UnitPopup_ShowMenu",
+    "UnitClass", "UnitInParty", "UnitInRaid", "UnitIsPlayer", "UnitName", "UnitPopup_OpenMenu", "UnitPopup_ShowMenu",
     -- frames, mixins, tables, constants
     "BackdropTemplateMixin", "ChatFontNormal", "ChatTypeInfo", "DEFAULT_CHAT_FRAME", "GameTooltip",
     "Minimap", "UIParent", "CLASS_ICON_TCOORDS", "LOCALIZED_CLASS_NAMES_FEMALE", "LOCALIZED_CLASS_NAMES_MALE",

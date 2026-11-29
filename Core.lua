@@ -1557,18 +1557,42 @@ local function OpenItemRef(link, text, button, copyName)
     if not ok then geterrorhandler()(err) end
 end
 
+-- The game closes a menu as soon as the frame it belongs to is not visible.
+-- SetItemRef ties it to the chat frame, which chat addons such as Chattynator
+-- hide: the menu would close again at once. Then open the same menu ourselves,
+-- tied to the DMme frame that was clicked. Returns false if that isn't needed
+-- (or not possible), so the caller uses SetItemRef as usual.
+local function OpenOwnedMenu(owner, name, bnID)
+    if not (UnitPopup_OpenMenu and owner and owner:IsVisible()) then return false end
+    if DEFAULT_CHAT_FRAME and DEFAULT_CHAT_FRAME:IsVisible() then return false end
+    ns.menuCopyName = name
+    local ok, err = pcall(UnitPopup_OpenMenu, bnID and "BN_FRIEND" or "FRIEND", {
+        name = name,
+        chatTarget = name,
+        chatFrame = DEFAULT_CHAT_FRAME,
+        bnetIDAccount = bnID,
+        ownerFrame = owner,
+    })
+    ns.menuCopyName = nil
+    if not ok then geterrorhandler()(err) end
+    return true
+end
+
 -- Open the game's own player right-click menu (same as in normal chat).
-local function ShowPlayerMenu(name)
+-- owner: the DMme frame that was clicked
+local function ShowPlayerMenu(name, owner)
     if not name or not SetItemRef then return end
     if IsBN(name) then
         local id = BNResolve(name)
         local info = BNInfo(id)
         if info and info.accountName then
+            if OpenOwnedMenu(owner, info.accountName, id) then return end
             OpenItemRef("BNplayer:" .. info.accountName .. ":" .. id .. ":0:BN_WHISPER:" .. info.accountName,
                 "[" .. info.accountName .. "]", "RightButton", info.accountName)
         end
         return
     end
+    if OpenOwnedMenu(owner, name) then return end
     OpenItemRef("player:" .. name, "[" .. ShortName(name) .. "]", "RightButton", name)
 end
 
@@ -1576,7 +1600,7 @@ end
 --  right-click / modified click on a name -> the game's normal handling (player menu, /who, ...)
 --  plain left-click on a name             -> open that conversation in DMme
 --  any other link (items, quests...)      -> the game's normal handling
-local function HandleLink(_, link, text, button)
+local function HandleLink(self, link, text, button)
     -- web address -> show it ready to copy (addons can't open a browser)
     local url = link:match("^dmmeurl:(.+)$")
     if url then
@@ -1614,6 +1638,10 @@ local function HandleLink(_, link, text, button)
     if bnID and plain then
         ns.OpenWindow((BNKeyFromID(bnID)))
         return
+    end
+    if button == "RightButton" and not IsModifierKeyDown() then
+        local menuName = bnID and link:match("^BNplayer:([^:]+)") or name
+        if menuName and OpenOwnedMenu(self, menuName, bnID) then return end
     end
     OpenItemRef(link, text, button, name)
 end

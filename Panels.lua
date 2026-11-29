@@ -401,7 +401,7 @@ local function CreateSessionPanel()
         r:SetScript("OnClick", function(self, button)
             if not self.key then return end
             if button == "RightButton" then
-                ShowPlayerMenu(self.key)
+                ShowPlayerMenu(self.key, p)
             else
                 if IsShiftKeyDown() then
                     -- Shift-click: keep the list open to open several in a row;
