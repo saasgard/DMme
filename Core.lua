@@ -11,6 +11,7 @@ local defaults = {
     soundKitBN = "SAME",  -- Battle.net whisper sound ("SAME" = same as soundKit)
     autoOpen = true,      -- open a window automatically on incoming whispers
     combatHold = true,    -- in combat: don't pop windows open, open them when combat ends
+    pausePvP = true,      -- battlegrounds and arenas: leave whispers to the normal chat
     spamFilter = true,    -- drop whispers that contain a spam word (see DB.spamWords)
     fontSize = nil,       -- message text size (nil = the game's chat font size)
     emoji = true,         -- show emoji pictures for :) <3 :fire: ... and real emoji
@@ -729,7 +730,29 @@ function ns.HeaderKeyBN(id)
     end
 end
 
--- Send one whisper (that fits) to a key. Returns false if it couldn't be sent.
+-- In some places (a battleground, and likely other instances) the game only
+-- sends chat the player typed in the normal chat box. A whisper sent by an
+-- addon there is refused with ADDON_ACTION_BLOCKED 'UNKNOWN()'.
+local function ChatLocked()
+    if C_ChatInfo and C_ChatInfo.InChatMessagingLockdown then
+        local ok, locked = pcall(C_ChatInfo.InChatMessagingLockdown)
+        if ok and locked == true then return true end
+    end
+    return false
+end
+
+-- In a battleground or arena, DMme steps aside (setting "pausePvP"): whispers
+-- stay in the normal chat, no windows open, and you reply there with R.
+-- History is still saved when the game lets DMme read the whisper.
+local function Paused()
+    if not (ns.DB and ns.DB.pausePvP and IsInInstance) then return false end
+    local _, kind = IsInInstance()
+    return kind == "pvp" or kind == "arena"
+end
+ns.Paused = Paused
+
+-- Send one whisper (that fits) to a key. Returns false if it couldn't be sent,
+-- and "locked" as a second value if the game refused it.
 local function SendPart(key, text)
     if IsBN(key) then
         local id = BNResolve(key)
@@ -739,9 +762,35 @@ local function SendPart(key, text)
         end
         SendBNWhisper(id, text)
     else
-        SendChat(text, "WHISPER", nil, key)
+        if ChatLocked() then return false, "locked" end
+        -- The blocked event fires inside the call, so a flag catches it in
+        -- case the lockdown check above didn't know (see Whispers.lua).
+        ns.sending, ns.sendBlocked = true, nil
+        pcall(SendChat, text, "WHISPER", nil, key)
+        ns.sending = nil
+        if ns.sendBlocked then
+            ns.sendBlocked = nil
+            return false, "locked"
+        end
     end
     return true
+end
+
+-- DMme can't (or won't) send here: say so, and open the normal chat box
+-- already whispering this person (so a two-part name isn't split the way
+-- "/w Bear Minimum" would be). The text stays in the DMme box.
+local function WhisperByHand(key)
+    if Paused() then
+        Print("DMme is paused in battlegrounds and arenas. Whisper " .. ShortName(key) .. " in the normal chat.")
+    else
+        Print("The game doesn't let addons whisper here. Whisper " .. ShortName(key) .. " in the normal chat.")
+    end
+    local name = TargetName(key)
+    if ChatFrame_SendTell then
+        pcall(ChatFrame_SendTell, name)
+    elseif ChatFrameUtil and ChatFrameUtil.SendTell then
+        pcall(ChatFrameUtil.SendTell, name)
+    end
 end
 
 -- Parts of long messages still to be sent. There is a short pause between
@@ -760,11 +809,13 @@ local function SendNext(key)
     local q = outbox[key]
     if not q then return end
     if #q == 0 then outbox[key] = nil; return end
-    local ok, sent = pcall(SendPart, key, q[1])
+    local ok, sent, why = pcall(SendPart, key, q[1])
     if not (ok and sent) then
         outbox[key] = nil
+        local rest = table.concat(q, " ")
         Print("The rest of your message to " .. ShortName(key) .. " could not be sent.")
-        GiveBack(key, table.concat(q, " "))
+        GiveBack(key, rest)
+        if why == "locked" then WhisperByHand(key) end
         return
     end
     table.remove(q, 1)
@@ -780,7 +831,15 @@ ns.CancelSend = function(key)
 end
 
 -- Send a whisper of any length to a key (character or Battle.net).
-local function SendWhisperTo(key, text)
+-- quiet: sent by DMme itself (auto-reply); if the game refuses, just skip it.
+-- Returns false if nothing was sent.
+local function SendWhisperTo(key, text, quiet)
+    -- paused (battleground, arena): not even Battle.net, so you're never
+    -- left wondering which whispers went through DMme
+    if Paused() or (not IsBN(key) and ChatLocked()) then
+        if not quiet then WhisperByHand(key) end
+        return false
+    end
     local parts, spaced = SplitMessage(text)
     if #parts > 1 then
         local sums = {}
@@ -794,12 +853,18 @@ local function SendWhisperTo(key, text)
         return
     end
     local first = table.remove(parts, 1)
-    if not first or not SendPart(key, first) then return end
+    if not first then return false end
+    local sent, why = SendPart(key, first)
+    if not sent then
+        if why == "locked" and not quiet then WhisperByHand(key) end
+        return false
+    end
     if #parts > 0 then
         parts.all = text
         outbox[key] = parts
         C_Timer.After(PART_DELAY, function() if outbox[key] == parts then SendNext(key) end end)
     end
+    return true
 end
 
 local function CanInvite(silent)

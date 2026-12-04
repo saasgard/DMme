@@ -1279,7 +1279,8 @@ local function CreateWindow(key)
         local text = (self:GetText() or ""):gsub("[\r\n]+", " ")
         if text:match("%S") then
             if f.searchBar:IsShown() then SetSearch(f, false) end -- back to the conversation
-            SendWhisperTo(f.key, text)
+            -- not sent (paused in a battleground): keep the text in the box
+            if SendWhisperTo(f.key, text) == false then return end
         end
         f.histPos, f.histDraft = nil, nil
         self:SetText("")

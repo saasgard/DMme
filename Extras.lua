@@ -88,7 +88,7 @@ ns.OnIncoming = function(key)
         local text = ns.DB.busyText
         if text and text:match("%S") then
             -- next frame: after the incoming line is in the window
-            C_Timer.After(0.2, function() pcall(SendWhisperTo, key, "[Auto-reply] " .. text) end)
+            C_Timer.After(0.2, function() pcall(SendWhisperTo, key, "[Auto-reply] " .. text, true) end)
         end
     end
 end
@@ -106,13 +106,15 @@ local function ApplyReplyKey()
     local keys = { GetBindingKey("REPLY") }
     -- setting override bindings fires UPDATE_BINDINGS again: only redo
     -- them when the setting or the Reply keys really changed
-    local state = tostring(ns.DB.replyKey) .. ":" .. table.concat(keys, ",")
+    -- paused in a battleground or arena: the Reply key is the game's own again
+    local on = ns.DB.replyKey and not ns.Paused()
+    local state = tostring(on) .. ":" .. table.concat(keys, ",")
     if state == lastBindState then return end
     if InCombatLockdown() then bindPending = true; return end
     bindPending = false
     lastBindState = state
     ClearOverrideBindings(bindOwner)
-    if ns.DB.replyKey then
+    if on then
         for _, k in ipairs(keys) do
             SetOverrideBinding(bindOwner, false, k, "DMME_REPLY")
         end
@@ -136,7 +138,7 @@ local function DeactivateChat(eb)
 end
 
 local function Redirect(eb)
-    if not (ns.DB and ns.DB.redirectWhisper) or not eb:HasFocus() then return end
+    if not (ns.DB and ns.DB.redirectWhisper) or not eb:HasFocus() or ns.Paused() then return end
     local chatType, target, text = eb:GetAttribute("chatType"), eb:GetAttribute("tellTarget"), eb:GetText()
     if AnySecret(chatType, target, text) or type(target) ~= "string" or target == "" then return end
     local key
@@ -269,8 +271,38 @@ events:RegisterEvent("PLAYER_LOGIN")
 events:RegisterEvent("PLAYER_ENTERING_WORLD")
 events:RegisterEvent("UPDATE_BINDINGS")
 events:RegisterEvent("PLAYER_REGEN_ENABLED")
+events:RegisterEvent("ZONE_CHANGED_NEW_AREA")
+
+-- Battleground / arena pause: one line when it starts, and on the way out
+-- who whispered while it was on.
+local wasPaused = false
+local function CheckPause()
+    local paused = ns.Paused()
+    if paused == wasPaused then return end
+    wasPaused = paused
+    ApplyReplyKey() -- the Reply key goes back to the game, or to DMme
+    if paused then
+        wipe(ns.pausedFrom)
+        Print("Paused in battlegrounds and arenas: whispers show in the normal chat. Reply there.")
+        return
+    end
+    local names, total = {}, 0
+    for key, n in pairs(ns.pausedFrom) do
+        names[#names + 1] = ShortName(key)
+        total = total + n
+    end
+    wipe(ns.pausedFrom)
+    if total == 0 then return end
+    table.sort(names)
+    Print(total .. (total == 1 and " whisper" or " whispers") .. " came in while paused, from " ..
+        table.concat(names, ", ") .. ". They're in the whisper list.")
+    if ns.UpdateSessionUI then ns.UpdateSessionUI() end
+end
+ns.CheckPause = CheckPause
+
 events:SetScript("OnEvent", function(_, event, ...)
     if not ns.DB then return end
+    if event == "PLAYER_ENTERING_WORLD" or event == "ZONE_CHANGED_NEW_AREA" then CheckPause() end
     if event == "CHAT_MSG_SYSTEM" then
         local msg = ...
         if AnySecret(msg) or type(msg) ~= "string" then return end
@@ -325,13 +357,13 @@ end)
 -- "No player named..." for your DMme conversations are shown only in DMme.
 if AddFilter then
     local function hideAwayReply(_, _, msg, sender)
-        if not (ns.DB and ns.DB.hideFromChat and ns.DB.notices) or AnySecret(msg, sender) then return false end
+        if not (ns.DB and ns.DB.hideFromChat and ns.DB.notices) or ns.Paused() or AnySecret(msg, sender) then return false end
         return HasConversation(FullName(sender))
     end
     AddFilter("CHAT_MSG_AFK", hideAwayReply)
     AddFilter("CHAT_MSG_DND", hideAwayReply)
     AddFilter("CHAT_MSG_SYSTEM", function(_, _, msg)
-        if not (ns.DB and ns.DB.hideFromChat and ns.DB.notices) or AnySecret(msg) or type(msg) ~= "string" then return false end
+        if not (ns.DB and ns.DB.hideFromChat and ns.DB.notices) or ns.Paused() or AnySecret(msg) or type(msg) ~= "string" then return false end
         return NotFoundKey(msg) ~= nil
     end)
 end

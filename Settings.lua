@@ -475,6 +475,8 @@ local function CreateSettings()
         function() return ns.DB.hideFromChat end, function(v) ns.DB.hideFromChat = v end)
     Check("   ...but show them there in combat", "With whispers hidden from the main chat, still let them\nthrough to your normal chat tabs while you're in combat,\nso you see them without a window popping open.",
         function() return ns.DB.combatChat end, function(v) ns.DB.combatChat = v end)
+    Check("Pause in battlegrounds and arenas", "The game doesn't let addons whisper there. While you're in one,\nwhispers show in the normal chat, no windows open, and the\nReply key works the normal way. They still go in the whisper list.",
+        function() return ns.DB.pausePvP end, function(v) ns.DB.pausePvP = v; if ns.CheckPause then ns.CheckPause() end end)
     Check("Fade when idle", "Windows turn see-through after a few seconds with no new\nmessages, and come back when you hover over them or type.",
         function() return ns.DB.fadeIdle end, function(v) ns.DB.fadeIdle = v; ns.ApplyFade() end)
     Stepper("Faded window visibility", function() return math.floor(ns.DB.fadeAlpha * 100 + 0.5) .. "%" end,

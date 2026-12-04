@@ -406,6 +406,10 @@ end
 ----------------------------------------------------------------------
 -- Conversations whose window was held back during combat: [key] = true
 local heldOpen = {}
+-- Whispers that came in while paused in a battleground: [key] = count
+ns.pausedFrom = {}
+-- Whispers that were hidden from DMme and read back later: [key] = count
+ns.lateFrom = {}
 -- You closed the window (or all of them): don't reopen it when combat ends.
 -- key = nil forgets every held window.
 function ns.ForgetHeld(key)
@@ -415,7 +419,8 @@ end
 local function AddLine(key, text, incoming, guid, censoredLine)
     if incoming and guid then ns.DB.guids[key] = guid end
     ns.DB.seen[key] = time()
-    local entry = { t = time(), i = incoming or nil, m = text, me = (not incoming) and playerName or nil }
+    -- (a whisper read back later keeps the time it really came)
+    local entry = { t = ns.lateTime or time(), i = incoming or nil, m = text, me = (not incoming) and playerName or nil }
     -- the game hid this one behind "potentially inappropriate [Show Message]":
     -- remember its chat line so the real text can replace it (ns.RevealCensored)
     if censoredLine then entry.cl = censoredLine end
@@ -432,7 +437,15 @@ local function AddLine(key, text, incoming, guid, censoredLine)
     -- (nothing to hold if their window is already on screen)
     local hold = incoming and ns.DB.autoOpen and ns.DB.combatHold and InCombatLockdown and InCombatLockdown()
         and not (f and f:IsShown())
-    if hold then
+    -- battleground or arena: open, switch or show nothing (the whisper is in
+    -- the normal chat); a window already on screen still gets the line
+    local paused = ns.Paused()
+    if paused then
+        if incoming then ns.pausedFrom[key] = (ns.pausedFrom[key] or 0) + 1 end
+    elseif ns.lateAdding then
+        -- an old whisper read back later: just add it, open nothing
+        if incoming then ns.lateFrom[key] = (ns.lateFrom[key] or 0) + 1 end
+    elseif hold then
         heldOpen[key] = true
     elseif ns.DB.tabbed then
         if wantOpen or (f and IndexOf(tabOrder, key)) then
@@ -455,10 +468,13 @@ local function AddLine(key, text, incoming, guid, censoredLine)
     for _ = 1, #lines - SESSION_LINES do table.remove(lines, 1) end
     LogEntry(key, entry)
     if ns.DB.logEnabled and ns.hist and ns.hist:IsShown() then ns.hist:Refresh() end
+    -- seen in the normal chat already (battleground pause, or read back
+    -- later): saved, but not counted as new, so nothing flashes
+    local seen = paused or ns.lateAdding
     if not f then
         -- no window (auto-open is off): still count it as unread so the
         -- minimap badge/list show it; the window picks this up when opened
-        if incoming then s.unread = (s.unread or 0) + 1 end
+        if incoming and not seen then s.unread = (s.unread or 0) + 1 end
         ns.UpdateSessionUI()
         return entry
     end
@@ -475,7 +491,7 @@ local function AddLine(key, text, incoming, guid, censoredLine)
     if incoming then
         if not wasAtBottom then f.jump:Show() end
         local visible = f:IsVisible()
-        if not visible or (not f.edit:HasFocus() and not (MouseIsOver and MouseIsOver(f))) then
+        if not seen and (not visible or (not f.edit:HasFocus() and not (MouseIsOver and MouseIsOver(f)))) then
             f.unread = f.unread + 1
             if visible then StartFlash(f) end
         end
@@ -793,6 +809,7 @@ events:SetScript("OnEvent", function(self, event, ...)
                 if not s.t or now - s.t > 60 then ns.session[key] = nil end
             end
         end
+        if ns.DB and ns.ResumeLate then ns.ResumeLate(isInitialLogin) end
         ns.UpdateSessionUI()
         return
     elseif event == "PLAYER_LOGOUT" then
@@ -807,7 +824,10 @@ events:SetScript("OnEvent", function(self, event, ...)
         -- the game blocked something DMme (or code it touched) tried to do:
         -- say exactly what, so it can be reported and fixed
         local addon, func = ...
-        if addon == ADDON then
+        if addon == ADDON and ns.sending then
+            -- a whisper the game refused (battleground); SendPart handles it
+            ns.sendBlocked = true
+        elseif addon == ADDON then
             Print("|cffff5555The game blocked|r " .. tostring(func) ..
                 " |cff9a9aa8(" .. event .. ")|r - please report this line.")
         end
@@ -872,9 +892,12 @@ events:SetScript("OnEvent", function(self, event, ...)
 
     local text, sender = ...
     local guid = select(12, ...)
-    -- hidden from addons (e.g. in combat in an instance): the normal chat
-    -- frame still shows it; DMme can't read it, so it skips this one
-    if AnySecret(text, sender, guid, (select(13, ...))) then return end
+    -- hidden from addons (e.g. in a battleground): the normal chat frame
+    -- still shows it; DMme reads it back later (see "Whispers read later")
+    if AnySecret(text, sender, guid, (select(13, ...))) then
+        if not ns.lateAdding then ns.ReadLater(event, ...) end
+        return
+    end
     local key
     local isBN = event == "CHAT_MSG_BN_WHISPER" or event == "CHAT_MSG_BN_WHISPER_INFORM"
     if isBN then
@@ -901,6 +924,8 @@ events:SetScript("OnEvent", function(self, event, ...)
         local censored = C_ChatInfo and C_ChatInfo.IsChatLineCensored and not IsSecret(lineID)
             and type(lineID) == "number" and C_ChatInfo.IsChatLineCensored(lineID)
         if AddOrJoin(key, text, true, guid, censored and lineID or nil) then return end
+        -- the normal chat had it already: no sound, no auto-reply
+        if ns.Paused() or ns.lateAdding then return end
         PlayWhisperSound(false, isBN)
         if ns.OnIncoming then ns.OnIncoming(key) end -- taskbar flash, busy auto-reply (Extras.lua)
         if not ns.DB.logEnabled and not ns.DB.hintShown then
@@ -911,6 +936,120 @@ events:SetScript("OnEvent", function(self, event, ...)
         AddOrJoin(key, text, false, guid)
     end
 end)
+
+----------------------------------------------------------------------
+-- Whispers read later. In a battleground (and maybe elsewhere) the game
+-- hides whisper text and names from addons, but each chat line still has a
+-- number. When the game stops hiding chat, C_ChatInfo can say what that
+-- line was. So DMme writes the number down now and adds the whisper to the
+-- conversation afterwards, quietly: no window, no sound.
+----------------------------------------------------------------------
+local LATE_MAX = 100       -- lines remembered at most (the oldest are dropped)
+local LATE_GIVE_UP = 3600  -- seconds: a line still hidden after this is dropped
+local LATE_EVERY = 2       -- seconds between tries while something waits
+local lateTicker
+local OnEvent = events:GetScript("OnEvent")
+
+-- The lines waiting to be read are kept with the saved settings, so a
+-- /reload in the middle of a match doesn't lose them.
+local function LateList()
+    if type(ns.DB.late) ~= "table" then ns.DB.late = {} end
+    return ns.DB.late
+end
+
+local function ChatHidden()
+    if C_ChatInfo and C_ChatInfo.InChatMessagingLockdown then
+        local ok, on = pcall(C_ChatInfo.InChatMessagingLockdown)
+        if ok and on == true then return true end
+    end
+    return false
+end
+
+local function Plain(v)
+    if IsSecret(v) then return nil end
+    return v
+end
+
+-- What the game says line n was: text, sender, guid. nil = still hidden,
+-- false = it can't be used (give up on it).
+local function ReadLine(n)
+    local ok1, text = pcall(C_ChatInfo.GetChatLineText, n.line)
+    local ok2, sender = pcall(C_ChatInfo.GetChatLineSenderName, n.line)
+    if not (ok1 and ok2) then return false end
+    if IsSecret(text) or IsSecret(sender) then return nil end
+    if type(text) ~= "string" or text == "" or type(sender) ~= "string" or sender == "" then return false end
+    -- a whisper you sent must name the other person, never you
+    if n.event:find("_INFORM$") and FullName(sender) == FullName(playerName) then return false end
+    local guid
+    if C_ChatInfo.GetChatLineSenderGUID then
+        local ok3, g = pcall(C_ChatInfo.GetChatLineSenderGUID, n.line)
+        if ok3 and type(g) == "string" then guid = Plain(g) end
+    end
+    return text, sender, guid
+end
+
+local function AddLate()
+    local lateList = LateList()
+    if #lateList == 0 or ChatHidden() then return end
+    local waiting, now = {}, time()
+    for _, n in ipairs(lateList) do
+        local text, sender, guid = ReadLine(n)
+        if text then
+            -- the same arguments the chat event has, as far as DMme uses them
+            local args = {}
+            args[1], args[2], args[6] = text, sender, n.flags
+            args[11], args[12], args[13] = n.line, guid, n.bnID
+            ns.lateAdding, ns.lateTime = true, n.t
+            pcall(OnEvent, events, n.event, unpack(args, 1, 13))
+            ns.lateAdding, ns.lateTime = nil, nil
+        elseif text == nil and now - n.t < LATE_GIVE_UP then
+            waiting[#waiting + 1] = n
+        end
+    end
+    ns.DB.late, lateList = waiting, waiting
+    if #lateList == 0 and lateTicker then
+        lateTicker:Cancel()
+        lateTicker = nil
+    end
+    local names, total = {}, 0
+    for key, count in pairs(ns.lateFrom) do
+        names[#names + 1] = ShortName(key)
+        total = total + count
+    end
+    wipe(ns.lateFrom)
+    if total > 0 then
+        table.sort(names)
+        Print("Added " .. total .. (total == 1 and " whisper" or " whispers") ..
+            " the game hid from DMme at the time, from " .. table.concat(names, ", ") .. ".")
+    end
+end
+
+function ns.ReadLater(event, ...)
+    if not (C_ChatInfo and C_ChatInfo.GetChatLineText and C_ChatInfo.GetChatLineSenderName) then return end
+    local line = Plain((select(11, ...)))
+    if type(line) ~= "number" or line <= 0 then return end
+    local bnID = Plain((select(13, ...)))
+    -- a Battle.net whisper needs the account number to find the conversation
+    if event:find("^CHAT_MSG_BN_") and type(bnID) ~= "number" then return end
+    local lateList = LateList()
+    for _, n in ipairs(lateList) do
+        if n.line == line and n.event == event then return end
+    end
+    lateList[#lateList + 1] = { event = event, line = line, t = time(), flags = Plain((select(6, ...))), bnID = bnID }
+    if #lateList > LATE_MAX then table.remove(lateList, 1) end
+    if not lateTicker and C_Timer and C_Timer.NewTicker then
+        lateTicker = C_Timer.NewTicker(LATE_EVERY, AddLate)
+    end
+end
+
+-- After loading: a /reload keeps waiting for the saved lines. A fresh login
+-- drops them, since line numbers only mean something in the same game session.
+function ns.ResumeLate(isInitialLogin)
+    if isInitialLogin then ns.DB.late = {}; return end
+    if #LateList() > 0 and not lateTicker and C_Timer and C_Timer.NewTicker then
+        lateTicker = C_Timer.NewTicker(LATE_EVERY, AddLate)
+    end
+end
 
 -- Optionally hide whispers from the regular chat frames
 if AddFilter then
@@ -929,6 +1068,8 @@ if AddFilter then
             local flags, guid = select(4, ...), select(10, ...)
             if not AnySecret(guid) and IsSpam(FullName(sender), msg, guid, flags) then return true end
         end
+        -- paused in a battleground or arena: the normal chat is where you read them
+        if ns.Paused() then return false end
         -- in combat: let them through to the main chat too, so they're seen
         -- while windows are held back. Only returns false: nothing protected.
         if ns.DB.combatChat and InCombatLockdown and InCombatLockdown() then return false end
