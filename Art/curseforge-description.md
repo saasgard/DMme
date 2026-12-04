@@ -1,76 +1,77 @@
-**Stop losing whispers in busy chat.**
+DMme opens each whisper conversation in its own window, so you don't have to scroll back through trade chat to find what someone said.
 
-DMme gives each of your private conversations its own window. Chat with friends, guildmates or the player selling the thing you've been farming for, without scrolling past trade chat to find what they said.
-
-Works on **Retail** (12.1.5, plus the 12.1.7 PTR) and **Forever**.
+Works on Retail (12.1.7) and Forever.
 
 ## What it does
 
-### A window for every conversation
-Each whisper opens in a clean, compact window. You can have them all in one window with a tab per person, or keep them as separate windows you can move and resize anywhere. With just one conversation open, the tab strip hides itself.
+### Windows and tabs
+Each whisper opens in a small window. You can keep all conversations in one window with a tab per person, or give each person a separate window that you move and resize. With one conversation open, the tab strip is hidden.
 
-### Write longer messages
-Type up to 1000 characters. The text box grows as you type, and DMme sends a long message as several whispers, in order. You see it as one message, and so does the other person if they have DMme 1.7.0 or newer. Everyone else gets normal separate whispers.
+### Long messages
+You can type up to 1000 characters. The text box grows as you type, and DMme sends a long message as several whispers in order. You see it as one message, and so does the other person if they have DMme 1.7.0 or newer. Without DMme they get the separate whispers.
 
-### Search your conversations
-Click the **History** button on a window, or press Ctrl+F in the text box, to search the conversation. It finds messages from this session and from your saved history. Right-click History to open the full History window.
+### Search
+Click History on a window, or press Ctrl+F in the text box, to search the conversation. The search covers this session and your saved history. Right-click History to open the full History window.
 
-### Battle.net friends included
-Whispers from Battle.net friends show up too, along with the character they're currently playing. Your lines and theirs are easy to tell apart, and Battle.net messages can have their own sound.
+### Battle.net friends
+Whispers from Battle.net friends open in DMme too, with the character they're playing at the moment. Battle.net messages can have their own sound.
 
-### Start a chat from anywhere
-Right-click a name in chat, a portrait or a raid frame and pick **Open Whisper Window**. Or open the **Friends** tab in DMme's list and click anyone who's online. On Forever, players' full two-part names are used.
+### Starting a conversation
+Right-click a name in chat, a portrait or a raid frame and pick Open Whisper Window. You can also open the Friends tab in DMme's list and click someone who's online. On Forever, DMme uses the player's full two-part name.
 
-### Pick a look
-Three themes: **Dark**, a clean modern style; **Forever**, which matches the game's own chat and dialog frames; and **Midnight**, a darker take on the game style. You can also change the text size.
+### Themes
+Dark is a plain modern style. Forever matches the game's chat and dialog frames, and Midnight is a darker version of that. The text size can be changed separately.
 
 ### Quick replies
-Save the replies you send all the time ("brb", "inv please", "thanks!") and use them from a button on each window. Click one to put it in the text box, or Shift-click to send it right away. You can reorder them and turn off the Shift safety in settings.
+Save replies you send often, like "brb" or "inv please", and pick them from a button on each window. A click puts the reply in the text box, and Shift-click sends it at once. You can reorder them, and you can turn off the Shift-click safety in settings.
 
 ### Emoji and links
-Type `:)`, `<3` or `:fire:` and they show as emoji, or pick one from the emoji button in the text box. Links in messages are clickable and open a box where you can copy them.
+`:)`, `<3` and `:fire:` show as emoji, and the emoji button in the text box has the rest. Clicking a link in a message opens a box where you can copy it.
 
-### No pop-ups mid-fight
-Whispers that arrive during combat wait until the fight is over before their window opens. Nothing is lost: the minimap button still lights up, and they still show in your normal chat tabs so you can read them mid-fight (even if you've hidden whispers from the main chat; you can turn that off too).
+### Combat
+If a whisper arrives during combat, its window waits until the fight is over. The minimap button still lights up, and the whisper still shows in your normal chat tabs. That happens even if you've hidden whispers from the main chat, and you can turn it off.
+
+### Battlegrounds and arenas
+The game doesn't let addons send whispers in battlegrounds and arenas, so DMme pauses there. Whispers show in your normal chat, and you answer them there with your usual Reply key. They still go in the whisper list and your history, and when you leave you get a summary of who whispered you. If the game hid a whisper from DMme during the match, it's added to your history afterwards, even if you used `/reload`. You can turn the pause off in Settings → General.
 
 ### Spam filter
-Gold sellers and boosting ads are caught before they open a window. Friends, guildmates, your group and anyone you're already talking to are never filtered. You can edit the word list, and see what was blocked or muted in the last 7 days under **Settings → Chat → Show blocked**.
+Whispers from gold sellers and boosting ads don't open a window. Friends, guildmates, your group and people you're already talking to are never filtered. You can edit the word list, and Settings → Chat → Show blocked lists what was blocked or muted in the last 7 days.
 
-### Mute someone
-Need a break from someone? Right-click their name and choose **Mute whispers** for 1 hour, 24 hours, a week, a month or forever. Their whispers won't open a window, play a sound or show in your main chat, and they can't tell. The mute ends by itself, or you can unmute them early from the same menu or from **Settings → Chat → Show muted**.
+### Muting
+Right-click a name and choose Mute whispers. A mute lasts 1 hour, 24 hours, a week, a month or until you remove it. Muted whispers don't open a window, play a sound or show in your main chat, and the other person isn't told. You can unmute early from the same menu or from Settings → Chat → Show muted.
 
-### See who you're talking to
-Names, messages and tabs use each player's class color. Click **Who** to fill in the window header with their level, race, class and guild. Hover over the name for the full details.
+### Class colors and Who
+Names, messages and tabs use the player's class color. Click Who to put their level, race, class and guild in the window header, and hover over the name for more.
 
-### Never miss a message
-The minimap button glows and shows how many conversations are waiting for you. Click it for a list of everyone you've talked to this session, with their last message. Middle-click or Shift-click it to mark everything as read. The list stays through `/reload` and clears when you log out.
+### Unread whispers
+The minimap button glows and shows how many conversations have unread whispers. Click it for a list of everyone you've talked to this session, with their last message. Middle-click or Shift-click marks everything as read. The list is kept through `/reload` and cleared when you log out.
 
-### A button you can put anywhere
-Does your minimap addon collect every button into a bag? Turn on the floating DMme button, drag it where you like and resize it with Ctrl + mouse wheel. It's off by default.
+### Floating button
+If a minimap addon hides your minimap buttons, you can turn on a separate DMme button instead. Drag it where you want it and resize it with Ctrl and the mouse wheel. It's off by default.
 
-### Know what happened to your message
-If a whisper wasn't delivered because they're offline, you see it right in the conversation. The same goes for their away or busy replies, and for when they come online or go offline. These notices are saved with your history too.
+### Delivery notices
+If a whisper isn't delivered because the player is offline, the conversation says so. Their away and busy replies show there too, and so does a line when they come online or log off. These notices are saved in your history.
 
-### Fast typing
-Press Up and Down in the text box to bring back messages you sent before, just like the main chat. Turn on **Reply key opens DMme** and your usual Reply key (R) answers the last whisper in DMme. Turn on **Move /w and /r to DMme** and typing `/w name` or `/r` in the main chat opens the DMme window instead. `/dm r hello` replies to whoever whispered you last.
+### Typing shortcuts
+Up and Down in the text box bring back messages you sent before, as in the main chat. With Reply key opens DMme turned on, your Reply key (R by default) answers the last whisper in DMme. With Move /w and /r to DMme turned on, typing `/w name` or `/r` in the main chat opens the DMme window. `/dm r hello` replies to whoever whispered you last.
 
-### Pin the people you talk to most
-Right-click a name and choose **Pin to top of list**. Pinned people stay at the top of the whisper list and their tabs come first.
+### Pinning
+Right-click a name and choose Pin to top of list. Pinned people stay at the top of the whisper list, and their tabs come first.
 
-### Busy? Let DMme answer
-Turn on the busy auto-reply with your own message ("In a dungeon, back in 20"). Everyone who whispers you gets it once, and it turns itself off when you log in.
+### Busy auto-reply
+Turn on the auto-reply and write your own message, for example "In a dungeon, back in 20". Each person who whispers you gets it once, and it turns off when you log in again.
 
-### Stays out of the way
-Windows can fade to see-through when nothing is happening and come back when you hover or type. When the game is in the background, a new whisper flashes the WoW icon on your taskbar.
+### Fading and taskbar flash
+Windows can fade out when nothing is happening and come back when you hover over them or type. When the game is in the background, a new whisper flashes the WoW icon on the taskbar.
 
 ### Key bindings
-DMme has its own section under Keybindings: show or hide the windows, reply to the last whisper, open the whisper list, switch tabs, jump to the next unread whisper, close or minimize the current window, mark everything as read, and turn the busy auto-reply on or off. There's a shortcut to it in the settings.
+DMme has its own section under Keybindings. You can bind keys to show or hide the windows, reply to the last whisper, open the whisper list, switch tabs, go to the next unread whisper, close or minimize the current window, mark everything as read and turn the busy auto-reply on or off. The settings have a button that opens it.
 
-### Keep your conversations (optional)
-Turn on history to save your whispers between sessions. You can browse, search and copy them later in the History window, and choose how long to keep them: a day, a week, a month, a year or forever. You can save everyone's whispers, or only those from friends, guild, Battle.net friends and people you pinned. It's off by default.
+### History
+History is off by default. With it on, DMme saves your whispers between sessions, and you can browse, search and copy them in the History window. You choose how long they're kept, from a day to forever, and whether to save everyone's whispers or only those from friends, guild, Battle.net friends and pinned people.
 
-### Make it yours
-Settings are split into General, Look, Chat and History tabs. Choose tabs or separate windows (and whether the X closes one tab or all of them), the whisper sound, window size and colors. Pick which quick buttons each window shows: Party Invite, Who, History and search, Quick replies, plus an optional Guild Invite shortcut. You can also hide whispers from your main chat. On Retail, DMme is also in the addon menu by the minimap.
+### Settings
+Settings has four tabs: General, Look, Chat and History. There you choose between tabs and separate windows, what the X button closes, the whisper sound, window size and colors. You can also pick which buttons each window shows (Party Invite, Who, History and search, Quick replies, and Guild Invite if you want it) and hide whispers from the main chat. On Retail, DMme is also in the addon menu by the minimap.
 
 ## Commands
 
