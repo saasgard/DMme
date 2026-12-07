@@ -1957,6 +1957,7 @@ ns.ReplyLast = function(text)
     f:Raise()
     if type(text) == "string" and text:match("%S") then SendWhisperTo(key, text) end
     f.edit:SetFocus()
+    return f
 end
 
 -- The window a key binding acts on: the active tab, or without tabs the

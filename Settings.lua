@@ -32,6 +32,7 @@ local OnUIAccent = ns.OnUIAccent
 local PALETTE = ns.PALETTE
 local PlayWhisperSound = ns.PlayWhisperSound
 local Print = ns.Print
+local ShortName = ns.ShortName
 local PruneHistory = ns.PruneHistory
 local RecolorAll = ns.RecolorAll
 local RunThemeHooks = ns.RunThemeHooks
@@ -741,6 +742,44 @@ end
 ----------------------------------------------------------------------
 -- Slash commands
 ----------------------------------------------------------------------
+-- /dm stats: how big the saved history is, to see if it slows anything down
+local function ShowStats()
+    local t0 = debugprofilestop and debugprofilestop()
+    local people, msgs, bytes, oldest, bigKey, bigN = 0, 0, 0, nil, nil, 0
+    for key, log in pairs(ns.DB.log) do
+        local e = log.entries or {}
+        people = people + 1
+        msgs = msgs + #e
+        if #e > bigN then bigKey, bigN = key, #e end
+        if e[1] and e[1].t and (not oldest or e[1].t < oldest) then oldest = e[1].t end
+        for _, m in ipairs(e) do
+            -- text plus about 50 bytes for the time and flags in the saved file
+            bytes = bytes + (type(m.m) == "string" and #m.m or 0) + 50
+        end
+    end
+    local scanMs = t0 and (debugprofilestop() - t0)
+    local function Ms(ms) return ms and string.format("%.1f ms", ms) or "unknown" end
+    Print("History: " .. msgs .. " messages with " .. people .. " people, about "
+        .. string.format("%.1f", bytes / 1048576) .. " MB in the saved file.")
+    if oldest then
+        Print("Oldest message: " .. date("%Y-%m-%d", oldest) .. ". Keeping history for: " .. KeepOption(ns.DB.logKeep).label .. ".")
+    end
+    if bigKey then
+        Print("Longest conversation: " .. ShortName(bigKey) .. ", " .. bigN .. " messages (limit " .. (ns.DB.logMax or 2000) .. ").")
+    end
+    local p = ns.pruneStats
+    if p then
+        Print("Cleanup at login: " .. Ms(p.ms) .. ", " .. (p.removed or 0) .. " old messages deleted.")
+    end
+    Print("Going through all messages now: " .. Ms(scanMs) .. ".")
+    local update = UpdateAddOnMemoryUsage
+    local get = GetAddOnMemoryUsage or (C_AddOns and C_AddOns.GetAddOnMemoryUsage)
+    if update and get and pcall(update) then
+        local ok, kb = pcall(get, "DMme")
+        if ok and type(kb) == "number" then Print("DMme memory: " .. string.format("%.1f", kb / 1024) .. " MB.") end
+    end
+end
+
 SLASH_DMME1 = "/dm"
 SLASH_DMME2 = "/dmme"
 SlashCmdList.DMME = function(input)
@@ -842,8 +881,10 @@ SlashCmdList.DMME = function(input)
             SetLogKeep(id)
             if KeepOption(id).id == ns.DB.logKeep then Print("Keeping history for: " .. KeepOption(id).label) end
         else
-            Print("Usage: /dm keep day|week|month|year|forever  (now " .. KeepOption(ns.DB.logKeep).label .. ")")
+            Print("Usage: /dm keep day|week|month|3months|6months|year|forever  (now " .. KeepOption(ns.DB.logKeep).label .. ")")
         end
+    elseif cmd == "stats" then
+        ShowStats()
     elseif cmd == "log" then
         local r = rest:lower()
         if r == "on" then SetLogging(true)
@@ -906,8 +947,9 @@ SlashCmdList.DMME = function(input)
         Print("  /dm scale <n> - window scale (now " .. (ns.DB.scale or 1) .. ")")
         Print("  /dm log [on|off] - save whispers to disk (now " .. (ns.DB.logEnabled and "ON" or "OFF") .. ")")
         Print("  /dm history [name] - browse saved whispers")
-        Print("  /dm keep day|week|month|year|forever - how long history is kept")
+        Print("  /dm keep day|week|month|3months|6months|year|forever - how long history is kept")
         Print("  /dm clear [name] - delete saved logs")
+        Print("  /dm stats - size of the saved history")
         Print("  /dm theme [dark|forever|midnight] - switch the look (now " .. ThemeLabel() .. ")")
         Print("  /dm reset | closeall")
     end

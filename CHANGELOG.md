@@ -1,3 +1,9 @@
+# DMme 1.10.0
+
+- /r in the main chat box works again with "Hide whispers from main chat" on. The game didn't know who last whispered you, so /r did nothing. Now it opens DMme with that person, and any text after /r goes into the box.
+- "Keep history for" has two new choices: 3 months and 6 months. Also /dm keep 3months and /dm keep 6months.
+- New /dm stats shows how many messages are saved, the oldest one, the longest conversation, how long the cleanup at login took and how much memory DMme uses.
+
 # DMme 1.9.1
 
 - Loads on the Midnight 12.2.0 PTR.

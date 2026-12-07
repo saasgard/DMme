@@ -168,9 +168,69 @@ local function CheckSoon(eb)
     C_Timer.After(0.05, function() pcall(Redirect, eb) end)
 end
 
+-- /r in the main chat box. With "Hide whispers from the main chat" on, the
+-- game never sees the whispers, so it has nobody to reply to and /r just
+-- closes the box. Then DMme takes it and opens whoever last whispered you.
+-- If the game does have someone, it turns /r into a whisper itself and
+-- Redirect above handles it as usual.
+local replyCmds
+local function IsReplyCmd(cmd)
+    if not replyCmds then
+        replyCmds = { ["/r"] = true, ["/reply"] = true }
+        for i = 1, 10 do
+            local s = _G["SLASH_REPLY" .. i]
+            if type(s) == "string" and not AnySecret(s) then replyCmds[s:lower()] = true end
+        end
+    end
+    return replyCmds[cmd:lower()]
+end
+
+local function GameHasReplyTarget()
+    local get = ChatEdit_GetLastTellTarget or (ChatFrameUtil and ChatFrameUtil.GetLastTellTarget)
+    if not get then return false end
+    local ok, target = pcall(get)
+    if not ok then return false end
+    if AnySecret(target) then return true end -- something is there; leave it to the game
+    return type(target) == "string" and target ~= ""
+end
+
+local function ReplyTaken()
+    return ns.DB and ns.DB.hideFromChat and not ns.Paused() and not GameHasReplyTarget()
+end
+
+-- "/r " (with the space) or a pasted "/r text": a moment later, if the game
+-- left it as it was, close the main box and open DMme with the text
+local function CheckTyped(eb)
+    local text = eb:GetText()
+    if AnySecret(text) or type(text) ~= "string" then return end
+    eb.dmmeText = text
+    local cmd, rest = text:match("^(/%S+)%s(.*)$")
+    if not (cmd and IsReplyCmd(cmd) and ReplyTaken()) then return end
+    C_Timer.After(0, function()
+        if not eb:HasFocus() or eb:GetText() ~= text or not ReplyTaken() then return end
+        eb:SetText("")
+        eb.dmmeText = nil
+        DeactivateChat(eb)
+        local f = ns.ReplyLast()
+        if f and rest ~= "" then f.edit:SetText(rest) end
+    end)
+end
+
+-- "/r" and Enter: the game has already closed the box
+local function CheckEntered(eb)
+    local text = eb.dmmeText
+    eb.dmmeText = nil
+    if type(text) ~= "string" or not IsReplyCmd(text:match("^%s*(.-)%s*$")) or not ReplyTaken() then return end
+    ns.ReplyLast()
+end
+
 local function HookChatBox(eb)
     if not eb or eb.dmmeHooked or not eb.SetAttribute then return end
     eb.dmmeHooked = true
+    eb:HookScript("OnTextChanged", function(self, userInput)
+        if userInput then pcall(CheckTyped, self) end
+    end)
+    eb:HookScript("OnEnterPressed", function(self) pcall(CheckEntered, self) end)
     hooksecurefunc(eb, "SetAttribute", function(self, attr)
         if attr == "tellTarget" then self.dmmeTargetAt = GetTime() end
         if attr == "tellTarget" or attr == "chatType" then CheckSoon(self) end

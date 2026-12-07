@@ -87,6 +87,8 @@ Settings are split into General, Look, Chat and History tabs. Choose tabs or sep
 | `/dm read` | Mark all whispers as read |
 | `/dm friends` | Show online friends, click one to chat |
 | `/dm history` | Browse saved conversations |
+| `/dm keep day\|week\|month\|3months\|6months\|year\|forever` | How long saved history is kept |
+| `/dm stats` | Show how big the saved history is |
 | `/dm mute <name> [1h\|24h\|week\|month\|forever]` | Mute someone's whispers |
 | `/dm unmute <name>` | Unmute someone |
 | `/dm pin <name>` | Pin someone to the top of the whisper list (again to unpin) |

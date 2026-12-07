@@ -18,7 +18,7 @@ local defaults = {
     listMode = "recent",  -- whisper list tab: "recent" (this session) or "friends" (online friends)
     logEnabled = false,   -- OPT-IN: save whispers to disk (SavedVariables)
     logMax = 2000,        -- max saved messages per contact
-    logKeep = "forever",  -- how long history is kept: day / week / month / year / forever
+    logKeep = "forever",  -- how long history is kept: day / week / month / 3months / 6months / year / forever
     logWho = "all",       -- whose whispers are saved: "all", or "friends" (friends, guild, Battle.net, pinned)
     hintShown = false,
     scale = 1,
@@ -1314,6 +1314,8 @@ local KEEP_OPTIONS = {
     { id = "day",     label = "1 day",   secs = 86400 },
     { id = "week",    label = "1 week",  secs = 7 * 86400 },
     { id = "month",   label = "1 month", secs = 30 * 86400 },
+    { id = "3months", label = "3 months", secs = 91 * 86400 },
+    { id = "6months", label = "6 months", secs = 182 * 86400 },
     { id = "year",    label = "1 year",  secs = 365 * 86400 },
     { id = "forever", label = "Forever", secs = nil },
 }

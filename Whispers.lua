@@ -868,7 +868,11 @@ events:SetScript("OnEvent", function(self, event, ...)
     elseif event == "PLAYER_LOGIN" then
         if ns.DB and not ns.DB.minimap.hide then ns.CreateMinimapButton() end
         if ns.DB and ns.DB.floatButton.show then ns.CreateFloatButton() end
-        if ns.DB then PruneHistory() end -- drop history older than "Keep history for"
+        if ns.DB then -- drop history older than "Keep history for" (timed for /dm stats)
+            local t0 = debugprofilestop and debugprofilestop()
+            local removed = PruneHistory()
+            ns.pruneStats = { removed = removed, ms = t0 and (debugprofilestop() - t0) }
+        end
         if ns.DB then PruneMutes() end   -- drop mutes that ran out
         -- Re-key data saved by older versions as "Name-<own realm>"
         if ns.DB then
