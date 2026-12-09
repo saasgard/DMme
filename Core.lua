@@ -1666,6 +1666,12 @@ local function ShowPlayerMenu(name, owner)
     OpenItemRef("player:" .. name, "[" .. ShortName(name) .. "]", "RightButton", name)
 end
 
+-- the "insert link in chat" click (Shift by default)
+local function ChatLinkClick()
+    if IsModifiedClick then return IsModifiedClick("CHATLINK") end
+    return IsShiftKeyDown()
+end
+
 -- Hyperlink clicks in our message frames:
 --  right-click / modified click on a name -> the game's normal handling (player menu, /who, ...)
 --  plain left-click on a name             -> open that conversation in DMme
@@ -1708,6 +1714,29 @@ local function HandleLink(self, link, text, button)
     if bnID and plain then
         ns.OpenWindow((BNKeyFromID(bnID)))
         return
+    end
+    -- Shift-click on a name while a chat box is open. Letting the game insert
+    -- it (SetItemRef -> InsertLink) taints the main chat box when the click
+    -- comes from DMme: /target Name then fails with "tried to call the
+    -- protected function TargetUnit()". So put it in a DMme box, or offer
+    -- it to copy; with no chat box open the game's /who lookup runs as usual.
+    local nameText = name or (bnID and link:match("^BNplayer:([^:]+)"))
+    if nameText and button == "LeftButton" and ChatLinkClick() then
+        for _, f in pairs(windows) do
+            if f:IsShown() and f.edit:HasFocus() then
+                f.edit:Insert(name and ShortName(name) or nameText)
+                return
+            end
+        end
+        local active = ChatEdit_GetActiveWindow or (ChatFrameUtil and ChatFrameUtil.GetActiveWindow)
+        if active and active() then
+            if name then
+                ns.ShowCopyBox(name, "Press |cffffd100Ctrl+C|r, then |cffffd100Ctrl+V|r in the chat box.\n"
+                    .. "|cff9a9aa8If DMme put the name there, the game would block /target.|r",
+                    "Name copied - paste it in the chat box with |cffffd100Ctrl+V|r.")
+            end
+            return
+        end
     end
     if button == "RightButton" and not IsModifierKeyDown() then
         local menuName = bnID and link:match("^BNplayer:([^:]+)") or name

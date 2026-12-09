@@ -1,3 +1,7 @@
+# DMme 1.10.1
+
+- Shift-clicking a name in a DMme window while the chat box is open no longer breaks /target. The game blocked /target Name afterwards because an addon had written in the chat box. Now a small box shows the name to copy with Ctrl+C, and you paste it with Ctrl+V. In a DMme reply box the name is put in directly.
+
 # DMme 1.10.0
 
 - /r in the main chat box works again with "Hide whispers from main chat" on. The game didn't know who last whispered you, so /r did nothing. Now it opens DMme with that person, and any text after /r goes into the box.

@@ -282,5 +282,24 @@ modifier = true
 click("player:Mrs Karma", "RightButton")
 eq(itemRef, "player:Mrs Karma", "modified clicks as usual")
 
+-- Shift-click on a name: never let the game write in an open chat box
+local activeBox, copied
+IsModifiedClick = function(what) return what == "CHATLINK" end
+ChatEdit_GetActiveWindow = function() return activeBox end
+local realCopy = ns.ShowCopyBox
+ns.ShowCopyBox = function(text) copied = text end
+activeBox = true
+click("player:Mrs Karma:0:WHISPER", "LeftButton")
+eq(itemRef, nil, "shift-click, chat box open: no SetItemRef")
+eq(copied, "Mrs Karma", "shift-click, chat box open: whole name offered to copy")
+copied = nil
+click("BNplayer:|Kq1|k:7:0:BN_WHISPER:|Kq1|k", "LeftButton")
+eq(itemRef == nil and copied == nil, true, "shift-click Battle.net name, chat box open: left alone")
+activeBox = false
+click("player:Mrs Karma", "LeftButton")
+eq(itemRef, "player:Mrs Karma", "shift-click, no chat box: game's /who as usual")
+modifier = false
+IsModifiedClick, ChatEdit_GetActiveWindow, ns.ShowCopyBox = nil, nil, realCopy
+
 print(("%d passed, %d failed"):format(passed, failed))
 if failed > 0 then os.exit(1) end
