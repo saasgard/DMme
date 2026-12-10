@@ -1088,6 +1088,11 @@ end
 ----------------------------------------------------------------------
 -- Right-click "Guild Invite" on player names in chat
 ----------------------------------------------------------------------
+function ns.ShowArmoryLink(url)
+    ns.ShowCopyBox(url, "Press |cffffd100Ctrl+C|r to copy the Armory link, then paste it in your browser.",
+        "Link copied - paste it in your browser with |cffffd100Ctrl+V|r.")
+end
+
 if Menu and Menu.ModifyMenu then
     -- Modern menu system
 
@@ -1140,7 +1145,9 @@ if Menu and Menu.ModifyMenu then
             end
         end
         if not name then return end
-        if not ns.DB or not (ns.DB.menu.guild or ns.DB.menu.open or ns.DB.menu.mute) then return end
+        if not ns.DB then return end
+        local armory = ns.DB.menu.armory and ns.ArmoryURL(name)
+        if not (ns.DB.menu.guild or ns.DB.menu.open or ns.DB.menu.mute or armory) then return end
         root:CreateDivider()
         root:CreateTitle("DMme")
         if ns.DB.menu.guild then
@@ -1164,6 +1171,9 @@ if Menu and Menu.ModifyMenu then
                     sub:CreateButton(o.label, function() MuteName(name, o.id) end)
                 end
             end
+        end
+        if armory then
+            root:CreateButton("Copy Armory Link", function() ns.ShowArmoryLink(armory) end)
         end
     end
     for _, tag in ipairs({ "MENU_UNIT_FRIEND", "MENU_UNIT_PLAYER", "MENU_UNIT_PARTY",
@@ -1219,6 +1229,14 @@ elseif UnitPopup_ShowMenu then
                 info.text = "Mute Whispers (24 hours)"
                 info.func = function() MuteName(target, "24h") end
             end
+            UIDropDownMenu_AddButton(info, 1)
+        end
+        local armory = ns.DB.menu.armory and ns.ArmoryURL(target)
+        if armory then
+            local info = UIDropDownMenu_CreateInfo()
+            info.text = "Copy Armory Link"
+            info.notCheckable = true
+            info.func = function() ns.ShowArmoryLink(armory) end
             UIDropDownMenu_AddButton(info, 1)
         end
     end)

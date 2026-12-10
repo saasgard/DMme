@@ -40,6 +40,7 @@ local defaults = {
         guild = false,
         open = true,
         mute = true,      -- "Mute whispers" with 1 hour ... Forever
+        armory = true,    -- "Copy Armory Link" (Forever only)
     },
     mutes = {},           -- [fullName] = time the mute ends (0 = forever)
     minimap = {           -- minimap button
@@ -408,6 +409,23 @@ local function ShortName(name)
     if IsBN(name) then return (name:sub(4):gsub("#%d+$", "")) end
     if Ambiguate then return Ambiguate(name, "none") end
     return (name:gsub("%-.*$", ""))
+end
+
+-- Armory page for a Forever character, e.g.
+-- https://worldofwarcraft.blizzard.com/en-gb/forever/eu/armory/character/bear-minimum
+-- Only for two-part names (Forever); Retail armory links need a realm, which
+-- we can't get reliably, and Battle.net keys have no character. nil if unknown.
+function ns.ArmoryURL(name)
+    if not name or IsBN(name) or not TwoPartNames() then return nil end
+    name = name:gsub("%-.*$", ""):gsub("^%s+", ""):gsub("%s+$", "")
+    if name == "" then return nil end
+    -- "Bear Ablê" -> "bear-abl%C3%AA" (letters like ê are percent-encoded)
+    local slug = Lower(name):gsub("%s+", "-"):gsub("[\128-\255]", function(c)
+        return string.format("%%%02X", c:byte())
+    end)
+    -- the site uses en-gb for both regions; only the region part changes
+    local region = GetCurrentRegion and GetCurrentRegion() == 1 and "us" or "eu"
+    return "https://worldofwarcraft.blizzard.com/en-gb/forever/" .. region .. "/armory/character/" .. slug
 end
 
 local function IsOwnRealm(realm)

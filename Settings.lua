@@ -637,6 +637,8 @@ local function CreateSettings()
         function() return ns.DB.menu.open end, function(v) ns.DB.menu.open = v end)
     Check("Mute Whispers", "Mute someone for 1 hour, 24 hours, a week, a month or forever.\nTheir whispers open no window, play no sound and are hidden\nfrom the main chat. They can't tell they are muted.",
         function() return ns.DB.menu.mute end, function(v) ns.DB.menu.mute = v end)
+    Check("Copy Armory Link", "Shows the character's Armory web address, ready to copy\nwith Ctrl+C and paste in your browser.",
+        function() return ns.DB.menu.armory end, function(v) ns.DB.menu.armory = v end)
     EndPage()
 
     ------------------------------------------------------------------

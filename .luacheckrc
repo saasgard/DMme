@@ -31,7 +31,7 @@ read_globals = {
     "Ambiguate", "BNGetNumFriends", "BNInviteFriend", "BNSendGameData", "BNSendWhisper", "CanGuildInvite",
     "ChatEdit_InsertLink", "ChatFrame_AddMessageEventFilter", "CreateColor", "CreateFont", "CreateFontFamily", "CreateFrame",
     "FriendsFrame_InviteOrRequestToJoin", "GetCursorPosition", "GetNormalizedRealmName", "GetPhysicalScreenSize", "GetNumWhoResults",
-    "GetGuildRosterInfo", "GetNumGuildMembers", "GetPlayerInfoByGUID","GetRealmID", "GetRealmName", "GetTime", "GetWhoInfo", "InCombatLockdown",
+    "GetGuildRosterInfo", "GetNumGuildMembers", "GetPlayerInfoByGUID","GetCurrentRegion", "GetRealmID", "GetRealmName", "GetTime", "GetWhoInfo", "InCombatLockdown",
     "InterfaceOptions_AddCategory", "InviteUnit", "BNet_GetBNetIDAccount", "ChatEdit_DeactivateChat", "ChatEdit_GetLastTellTarget", "debugprofilestop", "UpdateAddOnMemoryUsage", "GetAddOnMemoryUsage", "C_AddOns", "ChatFrame_SendTell", "IsInInstance", "ChatEdit_UpdateHeader", "ClearOverrideBindings", "FlashClientIcon", "GetBindingKey", "SetOverrideBinding", "ERR_CHAT_PLAYER_NOT_FOUND_S", "ERR_FRIEND_ONLINE_SS", "ERR_FRIEND_OFFLINE_S", "NUM_CHAT_WINDOWS", "OKAY", "CANCEL", "KeyBindingFrame", "KeyBindingFrame_LoadUI", "ShowUIPanel", "IsControlKeyDown", "IsGuildMember", "IsInGuild",
     "IsMetaKeyDown", "IsInGroup", "IsInRaid", "GetNumGroupMembers", "GetNumSubgroupMembers", "GetLocale",
     "IsModifierKeyDown", "IsMouseButtonDown", "IsShiftKeyDown", "MouseIsOver", "PlaySound", "SendChatMessage", "SendWho",

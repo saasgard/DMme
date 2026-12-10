@@ -1,3 +1,7 @@
+# DMme 1.11.0
+
+- New "Copy Armory Link" in the right-click menu on player names. It shows the character's Armory page address, ready to copy with Ctrl+C and paste in your browser. It works for EU and US characters and can be turned off in Settings > Right-click menu on names.
+
 # DMme 1.10.1
 
 - Shift-clicking a name in a DMme window while the chat box is open no longer breaks /target. The game blocked /target Name afterwards because an addon had written in the chat box. Now a small box shows the name to copy with Ctrl+C, and you paste it with Ctrl+V. In a DMme reply box the name is put in directly.
