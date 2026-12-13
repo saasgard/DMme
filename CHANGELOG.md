@@ -1,3 +1,10 @@
+# DMme 1.12.0
+
+- With the tabbed window you can drag a tab off the tabs to give that conversation a window of its own. The window follows the mouse until you let go. Drag a tab onto another window's tabs or title bar to move it there; that spot gets an outline while you hold it over it. New whispers still open in the main window.
+- While there is more than one tabbed window, each one shows its tabs, also with a single conversation in it, so you can always drag it back.
+- With "X closes all tabs" on, the X closes the tabs of that window only.
+- Whisper windows and tabs start moving as soon as you drag them. Before, the mouse had to move a little before the window followed.
+
 # DMme 1.11.0
 
 - New "Copy Armory Link" in the right-click menu on player names. It shows the character's Armory page address, ready to copy with Ctrl+C and paste in your browser. It works for EU and US characters and can be turned off in Settings > Right-click menu on names.

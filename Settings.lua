@@ -464,9 +464,9 @@ local function CreateSettings()
     ------------------------------------------------------------------
     Page("General")
     Section("Windows")
-    Check("Tabbed window", "Put all whisper conversations in one window with a tab per player.\nRight-click a tab to close it.",
+    Check("Tabbed window", "Put all whisper conversations in one window with a tab per player.\nRight-click a tab to close it. Drag a tab off the tabs to give\nit a window of its own, and onto another window to move it there.",
         function() return ns.DB.tabbed end, SetTabbed)
-    Check("X closes all tabs", "With the tabbed window, the X closes every tab at once\ninstead of just the one you're looking at.\nYour whispers stay in the whisper list.",
+    Check("X closes all tabs", "With the tabbed window, the X closes every tab of that window\ninstead of just the one you're looking at.\nYour whispers stay in the whisper list.",
         function() return ns.DB.closeAllTabs end, function(v) ns.DB.closeAllTabs = v end)
     Check("Open automatically on new whisper", nil,
         function() return ns.DB.autoOpen end, function(v) ns.DB.autoOpen = v end)
@@ -906,6 +906,7 @@ SlashCmdList.DMME = function(input)
     elseif cmd == "reset" then
         wipe(ns.DB.positions)
         ns.DB.tabPos = nil
+        ns.ResetTabPositions()
         for _, f in pairs(windows) do ApplyPosition(f) end
         if ns.DB.tabbed then ns.RefreshTabs() end
         Print("Window positions reset.")

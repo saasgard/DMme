@@ -397,6 +397,11 @@ local function PlaceTopLeft(f, left, top)
     f:SetPoint("TOPLEFT", UIParent, "TOPLEFT", left, top - sh)
 end
 
+-- Tabbed mode keeps its tabs in groups: one group per tabbed window.
+-- groups[1] is the main window; the others are tabs dragged off into
+-- windows of their own (see "Tabbed mode" further down).
+local groups, groupOf = {}, {} -- groupOf[key] = the group that has the key's tab
+
 -- Saved from where the window actually is on screen, always as a TOPLEFT
 -- anchor, so it is put back exactly there (ApplyPosition anchors a point
 -- to the same point on UIParent).
@@ -407,7 +412,12 @@ local function SavePosition(f)
     local x, y = left, top - sh
     local w, h = f:GetWidth(), f.minimized and f.restoreHeight or f:GetHeight()
     if ns.DB.tabbed then
-        ns.DB.tabPos = { "TOPLEFT", x, y, w, h }          -- one shared spot for the tabbed window
+        -- each tabbed window has one spot shared by its tabs; the main
+        -- window's spot is saved, the others last until /reload
+        local p = { "TOPLEFT", x, y, w, h }
+        local g = groupOf[f.key]
+        if g then g.pos = p end
+        if not g or g == groups[1] then ns.DB.tabPos = p end
     else
         ns.DB.positions[f.key] = { "TOPLEFT", x, y, w, h, f.minimized }
     end
@@ -418,14 +428,24 @@ end
 -- a long session and make the window jump on the next drag until a /reload.
 local MIN_W, MIN_H, MAX_W, MAX_H = 380, 170, 900, 700
 local mover = CreateFrame("Frame")
-local drag -- { f, sizing, cx, cy, left, top, w, h } while a drag is on
+local drag -- { f, sizing, cx, cy, left, top, w, h, moved } while a drag is on
+local MOVE_START = 3 -- pixels the mouse moves while held before a press moves the window
+local lastMoved = 0 -- GetTime() when a move ended: the click that ends it is no click
+
+-- A move starts at the press itself (see BeginMove) rather than with the
+-- game's drag events, which only begin after the mouse has moved a little.
+-- Until the mouse moves MOVE_START pixels it is just a click.
+ns.JustMoved = function() return GetTime() - lastMoved < 0.3 end
 
 local function EndMove()
     local d = drag
     if not d then return end
     drag = nil
     mover:SetScript("OnUpdate", nil)
+    if not (d.sizing or d.moved) then return end -- a click: nothing moved
+    if d.moved then lastMoved = GetTime() end
     SavePosition(d.f)
+    if ns.DB.tabbed and ns.RefreshTabs then ns.RefreshTabs() end
 end
 
 local function DragUpdate()
@@ -435,6 +455,11 @@ local function DragUpdate()
     local s = f:GetEffectiveScale()
     local cx, cy = GetCursorPosition()
     local dx, dy = cx / s - d.cx, cy / s - d.cy
+    if not (d.sizing or d.moved) then
+        if math.abs(dx) * s < MOVE_START and math.abs(dy) * s < MOVE_START then return end
+        d.moved = true -- the window catches up with the pixels moved so far
+        PlaceTopLeft(f, d.left, d.top) -- move from a plain top-left anchor
+    end
     local sw, sh = ScreenSize(f)
     if d.sizing then
         -- top-left stays put; the bottom-right corner follows the cursor
@@ -459,20 +484,29 @@ local function BeginMove(f, sizing)
         f = f, sizing = sizing, cx = cx / s, cy = cy / s,
         left = left, top = top, w = f:GetWidth(), h = f:GetHeight(),
     }
-    PlaceTopLeft(f, left, top) -- start from a plain top-left anchor
+    if sizing then PlaceTopLeft(f, left, top) end -- size from a plain top-left anchor
     mover:SetScript("OnUpdate", DragUpdate)
 end
 
--- Place a window: the shared tabbed spot, or its own saved spot.
+-- Place a window: its tabbed window's spot, or its own saved spot.
 local function ApplyPosition(f)
-    local p = ns.DB.tabbed and ns.DB.tabPos or (not ns.DB.tabbed and ns.DB.positions[f.key])
+    local g = ns.DB.tabbed and groupOf[f.key]
+    local p
+    if ns.DB.tabbed then
+        p = g and g.pos or ns.DB.tabPos
+    else
+        p = ns.DB.positions[f.key]
+    end
     local w, h = ns.DB.width, ns.DB.height
     f:ClearAllPoints()
     if p then
         f:SetPoint(p[1], UIParent, p[1], p[2], p[3])
         w, h = p[4] or w, p[5] or h
     elseif ns.DB.tabbed then
-        f:SetPoint("CENTER", UIParent, "CENTER", 0, 0)
+        -- extra tabbed windows without a spot (after /dm reset) don't stack exactly
+        local offset = 0
+        if g and g ~= groups[1] then offset = 24 * ((ns.IndexOf(groups, g) or 1) - 1) end
+        f:SetPoint("CENTER", UIParent, "CENTER", offset, -offset)
     else
         local offset = ((ns.windowCount - 1) % 8) * 24
         f:SetPoint("CENTER", UIParent, "CENTER", offset, -offset)
@@ -862,10 +896,12 @@ local function CreateWindow(key)
     -- (moving is done by DMme now, see BeginMove)
     f:SetMovable(true)
     if f.SetUserPlaced then f:SetUserPlaced(false) end
-    f:RegisterForDrag("LeftButton")
-    f:SetScript("OnDragStart", function(self) BeginMove(self) end)
-    f:SetScript("OnDragStop", EndMove)
-    f:SetScript("OnMouseDown", function(self) self:Raise(); StopFlash(self) end)
+    f:SetScript("OnMouseDown", function(self, button)
+        self:Raise()
+        StopFlash(self)
+        if button == "LeftButton" then BeginMove(self) end -- moves once the mouse moves
+    end)
+    f:SetScript("OnMouseUp", EndMove)
     f:SetScript("OnEnter", function(self) if not self.minimized then StopFlash(self) end end)
 
     ApplyPosition(f)
@@ -961,14 +997,13 @@ local function CreateWindow(key)
     nameBtn:SetPoint("TOPLEFT", iconRing, "TOPLEFT", 0, 0)
     nameBtn:SetPoint("BOTTOMRIGHT", f.subtitle, "BOTTOMRIGHT", 0, 0)
     nameBtn:RegisterForClicks("RightButtonUp")
-    nameBtn:RegisterForDrag("LeftButton")
     nameBtn:SetScript("OnClick", function() ShowPlayerMenu(f.key, f) end)
-    nameBtn:SetScript("OnMouseDown", function() f:Raise(); StopFlash(f) end)
-    nameBtn:SetScript("OnDragStart", function() BeginMove(f) end)
-    nameBtn:SetScript("OnDragStop", function()
-        EndMove()
-        if ns.DB.tabbed then ns.RefreshTabs() end
+    nameBtn:SetScript("OnMouseDown", function(_, button)
+        f:Raise()
+        StopFlash(f)
+        if button == "LeftButton" then BeginMove(f) end -- moves once the mouse moves
     end)
+    nameBtn:SetScript("OnMouseUp", EndMove)
     nameBtn:SetScript("OnEnter", function(self)
         GameTooltip:SetOwner(self, "ANCHOR_BOTTOMLEFT")
         local r, g, b = KeyRGB(f.key)
@@ -998,7 +1033,7 @@ local function CreateWindow(key)
         if not ns.DB.tabbed then
             f:Hide()
         elseif ns.DB.closeAllTabs then
-            ns.CloseAllWindows() -- X closes the whole tabbed window (Settings > General)
+            ns.CloseGroup(f.key) -- X closes the whole tabbed window (Settings > General)
         else
             ns.CloseTab(f.key)
         end
@@ -1339,76 +1374,179 @@ local function GetWindow(key, show)
 end
 
 ----------------------------------------------------------------------
--- Tabbed mode: every conversation window is docked in the same spot,
--- only the active one is shown, and a tab strip sits on top of it.
+-- Tabbed mode: conversations are tabs of a tabbed window. Only the
+-- active tab's window is shown, with the tab strip on top of it.
+-- A tab dragged off the strip gets a tabbed window of its own; dragged
+-- onto another tabbed window's tabs (or title bar) it moves there.
+-- Every tabbed window is a group: { order = keys in tab order,
+-- active = key shown, pos = spot shared by its tabs, strip = its tabs }.
+-- groups[1] is the main window, where new tabs open.
 ----------------------------------------------------------------------
-local tabOrder = {}; -- shared between files: ns.activeKey
-local tabButtons = {}; local tabStrip
-
-local function ActiveFrame() return ns.activeKey and windows[ns.activeKey] end
+local focusGroup -- the tabbed window last switched in (key bindings act on it)
 
 local function IndexOf(list, value)
     for i, v in ipairs(list) do if v == value then return i end end
 end
 
--- Add a key to the tab order: pinned people go after the other pinned
--- tabs at the front, everyone else at the end.
-local function InsertTab(key)
-    if IndexOf(tabOrder, key) then return end
-    if ns.DB.pinned[key] then
-        local pos = 1
-        while tabOrder[pos] and ns.DB.pinned[tabOrder[pos]] do pos = pos + 1 end
-        tinsert(tabOrder, pos, key)
-    else
-        tinsert(tabOrder, key)
+local function ActiveFrame(g)
+    g = g or focusGroup or groups[1]
+    return g and g.active and windows[g.active]
+end
+
+local function NewGroup(pos)
+    local g = { order = {}, pos = pos }
+    groups[#groups + 1] = g
+    return g
+end
+
+local freeStrips = {} -- tab strips of closed tabbed windows, used again
+
+local function RemoveGroup(g)
+    local i = IndexOf(groups, g)
+    if not i then return end
+    tremove(groups, i)
+    if g.strip then
+        g.strip:Hide()
+        g.strip.group = nil
+        freeStrips[#freeStrips + 1] = g.strip
+        g.strip = nil
     end
+    -- the main window closed: the next one becomes the main one, and its spot is saved
+    if i == 1 and groups[1] and groups[1].pos then ns.DB.tabPos = groups[1].pos end
+    if focusGroup == g then focusGroup = groups[1] end
+    ns.activeKey = focusGroup and focusGroup.active
+end
+
+-- Add a key to a group's tabs (the main window if none is given). Pinned
+-- people go after the other pinned tabs at the front, everyone else at
+-- the end, unless a place is given. A key already in a group stays there.
+local function InsertTab(key, g, at)
+    if groupOf[key] then return groupOf[key] end
+    g = g or groups[1] or NewGroup(ns.DB.tabPos)
+    local order = g.order
+    if not at then
+        if ns.DB.pinned[key] then
+            at = 1
+            while order[at] and ns.DB.pinned[order[at]] do at = at + 1 end
+        else
+            at = #order + 1
+        end
+    end
+    tinsert(order, math.max(1, math.min(at, #order + 1)), key)
+    groupOf[key] = g
+    return g
 end
 ns.InsertTab = InsertTab
 
-ns.ActivateTab = function(key)
+-- Take a key out of its group. Returns the group and where the tab was.
+local function TakeTab(key)
+    local g = groupOf[key]
+    if not g then return end
+    local idx = IndexOf(g.order, key)
+    if idx then tremove(g.order, idx) end
+    groupOf[key] = nil
+    return g, idx
+end
+
+-- Show a group's tab in its window, without moving the key binding focus.
+local function ShowInGroup(g, key)
     local f = windows[key] or CreateWindow(key)
-    InsertTab(key)
-    local cur = ActiveFrame()
+    local cur = g.active and windows[g.active]
     if cur and cur ~= f then cur:Hide() end
-    ns.activeKey = key
+    g.active = key
     ApplyPosition(f)
     f:Show()
     f:Raise()
     StopFlash(f)
+    return f
+end
+
+ns.ActivateTab = function(key)
+    if not windows[key] then CreateWindow(key) end
+    local g = InsertTab(key)
+    local f = ShowInGroup(g, key)
+    focusGroup = g
+    ns.activeKey = key
     ns.RefreshTabs()
     return f
 end
 
--- Add a tab without switching to it (unless nothing is showing).
+-- Add a tab without switching to it (unless its window shows nothing).
 local function AddTab(key)
     local f = windows[key] or CreateWindow(key)
-    InsertTab(key)
-    local cur = ActiveFrame()
+    local g = InsertTab(key)
+    local cur = ActiveFrame(g)
     if not cur or not cur:IsShown() then return ns.ActivateTab(key) end
     ns.RefreshTabs()
     return f
 end
 
+-- After a tab left group g from place idx: close g if it is empty,
+-- else show the tab next to it if the one that left was showing.
+local function AfterTabLeft(g, idx, key)
+    if not g then return end
+    if #g.order == 0 then
+        RemoveGroup(g)
+    elseif g.active == key then
+        g.active = nil
+        local nextKey = idx and (g.order[idx] or g.order[idx - 1]) or g.order[1]
+        ShowInGroup(g, nextKey)
+        if focusGroup == g then ns.activeKey = nextKey end
+    end
+end
+
 ns.CloseTab = function(key)
-    local idx = IndexOf(tabOrder, key)
-    if idx then tremove(tabOrder, idx) end
+    local g, idx = TakeTab(key)
     if ns.ForgetHeld then ns.ForgetHeld(key) end -- closed in combat: stays closed
     local f = windows[key]
     if f then f:Hide() end
-    if key == ns.activeKey then
-        ns.activeKey = nil
-        local nextKey = idx and (tabOrder[idx] or tabOrder[idx - 1])
-        if nextKey then ns.ActivateTab(nextKey); return end
-    end
+    AfterTabLeft(g, idx, key)
     ns.RefreshTabs()
+end
+
+ns.HasTab = function(key) return groupOf[key] ~= nil end
+
+-- /dm reset: every tabbed window back to the default spot.
+ns.ResetTabPositions = function()
+    for _, g in ipairs(groups) do g.pos = nil end
+end
+
+-- Pinned or unpinned: put the tab back where InsertTab would.
+ns.RepinTab = function(key)
+    local g = TakeTab(key)
+    if g then InsertTab(key, g) end
 end
 
 local function CloseAllWindows()
     for _, f in pairs(windows) do f:Hide() end
     if ns.ForgetHeld then ns.ForgetHeld() end -- closed in combat: stays closed
-    wipe(tabOrder)
+    for i = #groups, 1, -1 do RemoveGroup(groups[i]) end
+    wipe(groupOf)
+    focusGroup = nil
     ns.activeKey = nil
     if ns.RefreshTabs then ns.RefreshTabs() end
+end
+
+-- Close every tab of the tabbed window that has key's tab.
+ns.CloseGroup = function(key)
+    local g = groupOf[key]
+    if not g or #groups < 2 then CloseAllWindows(); return end
+    for _, k in ipairs(g.order) do
+        if windows[k] then windows[k]:Hide() end
+        if ns.ForgetHeld then ns.ForgetHeld(k) end
+        groupOf[k] = nil
+    end
+    RemoveGroup(g)
+    ns.RefreshTabs()
+end
+
+-- Move a tab into another tabbed window, at place at (else at the end).
+local function MoveTab(key, target, at)
+    local src, idx = TakeTab(key)
+    if src == target then InsertTab(key, src, idx); return end
+    AfterTabLeft(src, idx, key)
+    InsertTab(key, target, at or #target.order + 1)
+    ns.ActivateTab(key)
 end
 
 -- Inside a tab, right to left: the close "x" (only while hovered), the
@@ -1431,8 +1569,9 @@ end
 local function StyleTab(b)
     local hover = b.hover
     local f = windows[b.key]
-    local active = b.key == ns.activeKey
-    local r, g, bl = KeyRGB(b.key)
+    local g = groupOf[b.key]
+    local active = g and b.key == g.active
+    local r, g2, bl = KeyRGB(b.key)
     local unread = f and f.unread or 0
     local name = ShortName(b.key)
     if ns.DB.pinned[b.key] then name = ns.PIN_ICON .. name end
@@ -1440,9 +1579,9 @@ local function StyleTab(b)
     if active then
         b:SetBackdropColor(unpack(C.tabOn))
         b:SetBackdropBorderColor(unpack(C.border))
-        b.line:SetVertexColor(r or C.accent[1], g or C.accent[2], bl or C.accent[3], 1)
+        b.line:SetVertexColor(r or C.accent[1], g2 or C.accent[2], bl or C.accent[3], 1)
         b.line:Show()
-        b.label:SetText(Colorize(name, r or 1, g or 1, bl or 1))
+        b.label:SetText(Colorize(name, r or 1, g2 or 1, bl or 1))
     else
         b:SetBackdropColor(unpack(hover and C.tabHover or C.tabOff))
         b.line:Hide()
@@ -1463,26 +1602,192 @@ local function StyleTab(b)
     LayoutTabInner(b)
 end
 
--- Drag to reorder: while a tab is held, it swaps places with the tab the
--- cursor moves past the middle of.
-local dragKey
-local function StopTabDrag()
-    dragKey = nil
-    if tabStrip then tabStrip:SetScript("OnUpdate", nil) end
+----------------------------------------------------------------------
+-- Dragging tabs. Along its own strip a tab swaps places with the tab the
+-- cursor moves past the middle of. Pulled off the strip, the tab gets a
+-- tabbed window of its own and that window follows the cursor. Let go
+-- over another tabbed window's tabs or title bar and the tab moves there;
+-- anywhere else the new window stays where it is.
+----------------------------------------------------------------------
+local tabDrag -- { key, floating, dx, dy } while a tab is held
+local dragDriver = CreateFrame("Frame")
+local dropMark
+local TEAR_PAD = 8 -- how far above or below its strip a tab is pulled before it comes off
+local DRAG_START = 3 -- pixels the mouse moves while held before it counts as a drag
+local justDragged = 0 -- GetTime() when a tab drag ended: the click that ends it is no click
+
+-- Is the cursor over frame (made taller by padY above and below)?
+local function CursorIn(frame, padY)
+    if not (frame and frame:IsVisible()) then return false end
+    local l, r, t, b = frame:GetLeft(), frame:GetRight(), frame:GetTop(), frame:GetBottom()
+    if not (l and r and t and b) then return false end
+    local s = frame:GetEffectiveScale()
+    local x, y = GetCursorPosition()
+    x, y = x / s, y / s
+    padY = padY or 0
+    return x >= l and x <= r and y <= t + padY and y >= b - padY
+end
+
+-- Over the title bar of window f?
+local function CursorInHeader(f)
+    if not CursorIn(f) then return false end
+    local _, y = GetCursorPosition()
+    return y / f:GetEffectiveScale() >= f:GetTop() - HeaderH()
+end
+
+-- The other tabbed window a tab from src would be dropped on.
+local function DropTarget(src)
+    for _, g in ipairs(groups) do
+        local f = ActiveFrame(g)
+        if g ~= src and f and f:IsVisible() and (CursorIn(g.strip, 4) or CursorInHeader(f)) then
+            return g
+        end
+    end
+end
+
+-- Where in target's tabs the cursor is: before the first shown tab
+-- whose middle is right of the cursor.
+local function DropIndex(target)
+    local s = target.strip
+    if not (s and s:IsVisible()) then return end
+    local cx = GetCursorPosition() / s:GetEffectiveScale()
+    local best
+    for i, b in ipairs(s.buttons) do
+        local l, r = b:GetLeft(), b:GetRight()
+        if b:IsShown() and l and cx < (l + r) / 2 and (not best or i < best) then best = i end
+    end
+    return best
+end
+
+-- Outline the strip (or title bar) a tab would be dropped on; nil hides it.
+local function MarkDrop(g)
+    if not g then
+        if dropMark then dropMark:Hide() end
+        return
+    end
+    if not dropMark then
+        dropMark = CreateFrame("Frame", nil, UIParent, BACKDROP_TEMPLATE)
+        dropMark:SetFrameStrata("FULLSCREEN_DIALOG")
+        dropMark:SetBackdrop({ bgFile = WHITE, edgeFile = WHITE, edgeSize = 2 })
+    end
+    local a = C.accent
+    dropMark:SetBackdropColor(a[1], a[2], a[3], 0.15)
+    dropMark:SetBackdropBorderColor(a[1], a[2], a[3], 0.9)
+    dropMark:ClearAllPoints()
+    if g.strip and g.strip:IsVisible() then
+        dropMark:SetAllPoints(g.strip)
+    else
+        local f = ActiveFrame(g)
+        dropMark:SetPoint("TOPLEFT", f, "TOPLEFT", 0, 0)
+        dropMark:SetPoint("BOTTOMRIGHT", f, "TOPRIGHT", 0, -HeaderH())
+    end
+    dropMark:Show()
+end
+
+-- The tab came off its strip: from now on its window follows the cursor.
+-- A tab of a window with more tabs first gets a tabbed window of its own,
+-- placed so the tab stays under the cursor.
+local function StartFloat(d)
+    local src = groupOf[d.key]
+    local f = windows[d.key]
+    if not (src and f) then return end
+    local s = f:GetEffectiveScale()
+    local cx, cy = GetCursorPosition()
+    cx, cy = cx / s, cy / s
+    if #src.order > 1 then
+        local _, sh = ScreenSize(f)
+        local w = f:GetWidth()
+        local h = f.minimized and f.restoreHeight or f:GetHeight()
+        local th = ns.DB.compact and 18 or 22
+        -- the new window's only tab spans its width, starting at its left
+        -- edge; the strip sits on top of the window. Keep the cursor on the
+        -- same spot of the tab it grabbed, so the window doesn't jump sideways.
+        d.dx = math.max(12, math.min(d.grabX or 40, w - 12))
+        d.dy = th - 1 - math.max(2, math.min(d.grabY or th / 2, th - 2))
+        local _, idx = TakeTab(d.key)
+        AfterTabLeft(src, idx, d.key)
+        InsertTab(d.key, NewGroup({ "TOPLEFT", cx - d.dx, cy - d.dy - sh, w, h }))
+        ns.ActivateTab(d.key)
+    else
+        -- the window's only tab: carry the window, with the cursor on the
+        -- spot it pressed (so the window catches up with the few pixels
+        -- moved before the drag began)
+        d.dx, d.dy = d.offX or (cx - f:GetLeft()), d.offY or (cy - f:GetTop())
+    end
+    d.floating = true
+end
+
+-- Move the carried window with the cursor and mark where it would drop.
+local function FloatUpdate(d)
+    local f = windows[d.key]
+    local g = groupOf[d.key]
+    if not (f and g) then return end
+    local s = f:GetEffectiveScale()
+    local cx, cy = GetCursorPosition()
+    cx, cy = cx / s, cy / s
+    local sw, sh = ScreenSize(f)
+    local th = ns.DB.compact and 18 or 22
+    local left = math.max(0, math.min(cx - d.dx, sw - f:GetWidth()))
+    local top = math.min(sh - th, math.max(cy - d.dy, f:GetHeight()))
+    PlaceTopLeft(f, left, top)
+    local target = DropTarget(g)
+    MarkDrop(target)
+    -- see-through over a window it would join, so its tabs show through
+    f:SetAlpha(target and 0.5 or 1)
+end
+
+local function EndTabDrag(drop)
+    local d = tabDrag
+    tabDrag = nil
+    dragDriver:SetScript("OnUpdate", nil)
+    MarkDrop(nil)
+    if not d then return end
+    if d.moved then justDragged = GetTime() end
+    local f = windows[d.key]
+    if f then f:SetAlpha(1) end
+    local g = groupOf[d.key]
+    if not (d.floating and g and f) then return end -- never left its strip: reordered in place
+    local target = drop and DropTarget(g)
+    if target then
+        MoveTab(d.key, target, DropIndex(target))
+    else
+        SavePosition(f) -- the window stays where it was let go
+        ns.RefreshTabs()
+    end
 end
 
 local function TabDragUpdate()
-    if not dragKey or not IsMouseButtonDown("LeftButton") then StopTabDrag(); return end
-    local from = IndexOf(tabOrder, dragKey)
-    if not from then StopTabDrag(); return end
-    local cx = GetCursorPosition() / tabStrip:GetEffectiveScale()
-    for i, b in ipairs(tabButtons) do
+    local d = tabDrag
+    if not d then return end
+    if not IsMouseButtonDown("LeftButton") then EndTabDrag(true); return end
+    local g = groupOf[d.key]
+    if not g then EndTabDrag(); return end
+    if not d.moved then
+        -- held but not moved yet: a click, unless it moves a few pixels
+        local x, y = GetCursorPosition()
+        if math.abs(x - d.sx) < DRAG_START and math.abs(y - d.sy) < DRAG_START then return end
+        d.moved = true
+        GameTooltip:Hide()
+        -- a window's only tab has nothing to reorder: carry the window at once
+        if #g.order == 1 then StartFloat(d) end
+    end
+    if d.floating then FloatUpdate(d); return end
+    local strip = g.strip
+    if not CursorIn(strip, TEAR_PAD) then
+        StartFloat(d)
+        if d.floating then FloatUpdate(d) end
+        return
+    end
+    local from = IndexOf(g.order, d.key)
+    if not from then return end
+    local cx = GetCursorPosition() / strip:GetEffectiveScale()
+    for i, b in ipairs(strip.buttons) do
         local l, r = b:GetLeft(), b:GetRight()
         if b:IsShown() and i ~= from and l and cx >= l and cx <= r then
             local mid = (l + r) / 2
             if (i > from and cx > mid) or (i < from and cx < mid) then
-                tremove(tabOrder, from)
-                tinsert(tabOrder, i, dragKey)
+                tremove(g.order, from)
+                tinsert(g.order, i, d.key)
                 ns.RefreshTabs()
             end
             return
@@ -1490,10 +1795,14 @@ local function TabDragUpdate()
     end
 end
 
-local function GetTabButton(i)
-    local b = tabButtons[i]
+local TAB_TIP = "Left-click: switch\nRight-click or x: close tab\nDrag along the tabs: reorder\n"
+    .. "Drag off the tabs: open in its own window\nDrag onto another window: move it there\n"
+    .. "Mouse wheel: next / previous tab"
+
+local function GetTabButton(strip, i)
+    local b = strip.buttons[i]
     if b then return b end
-    b = CreateFrame("Button", nil, tabStrip, BACKDROP_TEMPLATE)
+    b = CreateFrame("Button", nil, strip, BACKDROP_TEMPLATE)
     b:SetHeight(22)
     b.line = b:CreateTexture(nil, "ARTWORK")
     b.line:SetTexture(WHITE)
@@ -1504,7 +1813,7 @@ local function GetTabButton(i)
         b.line:ClearAllPoints()
         b.line:SetPoint("TOPLEFT", pad, -pad)
         b.line:SetPoint("TOPRIGHT", -pad, -pad)
-        if b.key then StyleTab(b) end
+        if b.key and groupOf[b.key] then StyleTab(b) end
     end)
     b.label = b:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
     b.label:SetJustifyH("LEFT")
@@ -1528,9 +1837,10 @@ local function GetTabButton(i)
     b.close:HookScript("OnLeave", EndHover)
     b.close:Hide()
     b:RegisterForClicks("LeftButtonUp", "RightButtonUp", "MiddleButtonUp")
-    b:RegisterForDrag("LeftButton")
     b:SetScript("OnClick", function(self, button)
         if button == "LeftButton" then
+            -- letting go after a drag is not a click (the button may hold another tab by now)
+            if (tabDrag and tabDrag.moved) or GetTime() - justDragged < 0.3 then return end
             ns.ActivateTab(self.key)
         else
             ns.CloseTab(self.key)
@@ -1539,32 +1849,45 @@ local function GetTabButton(i)
     b:SetScript("OnEnter", function(self)
         self.hover = true
         StyleTab(self)
-        ShowTooltip(self, ShortName(self.key),
-            "Left-click: switch\nRight-click or x: close tab\nDrag: reorder tabs\nMouse wheel: next / previous tab")
+        ShowTooltip(self, ShortName(self.key), TAB_TIP)
     end)
     b:SetScript("OnLeave", function() GameTooltip:Hide(); EndHover() end)
     b:SetScript("OnHide", function(self) self.hover = nil end)
-    -- dragging a tab moves it along the strip (drag the window itself to move it)
-    b:SetScript("OnDragStart", function(self)
-        dragKey = self.key
-        GameTooltip:Hide()
-        tabStrip:SetScript("OnUpdate", TabDragUpdate)
+    -- Dragging is followed from the press itself, not the game's drag
+    -- events: those start only after the mouse has moved a little, and they
+    -- end when the held tab is hidden or moves to another strip (as it does
+    -- when it comes off). TabDragUpdate follows it until the button is up.
+    b:SetScript("OnMouseDown", function(self, button)
+        if button ~= "LeftButton" or not self.key then return end
+        local f = windows[self.key]
+        local sc = self:GetEffectiveScale()
+        local x, y = GetCursorPosition()
+        local cx, cy = x / sc, y / sc
+        local l, t = self:GetLeft(), self:GetTop()
+        tabDrag = {
+            key = self.key, sx = x, sy = y,
+            -- where on the tab it was pressed, so a torn-off window keeps it there
+            grabX = l and (cx - l), grabY = t and (t - cy),
+            -- and where on the window, for carrying a window's only tab
+            offX = f and f:GetLeft() and (cx - f:GetLeft()),
+            offY = f and f:GetTop() and (cy - f:GetTop()),
+        }
+        dragDriver:SetScript("OnUpdate", TabDragUpdate)
     end)
-    b:SetScript("OnDragStop", StopTabDrag)
-    tabButtons[i] = b
+    strip.buttons[i] = b
     return b
 end
 
 ----------------------------------------------------------------------
 -- Tab list: with TAB_MENU_AT or more tabs, tabs keep a readable width and
 -- the ones that don't fit move into a dropdown list (button at the right
--- end of the tab strip). The list shows every conversation.
+-- end of the tab strip). The list shows every tab of that window.
 ----------------------------------------------------------------------
 local TAB_MENU_AT = 7
 local TAB_MENU_MIN = 4 -- tabs kept on the strip when the list is in use
 local TAB_MENU_ROW_H = 20
 local TAB_MENU_MAX_ROWS = 15 -- taller lists scroll
-local tabMenuBtn, tabMenu
+local tabMenu
 
 local function CreateTabMenu()
     local m = CreateFrame("Frame", "DMmeTabList", UIParent, BACKDROP_TEMPLATE)
@@ -1641,27 +1964,30 @@ local function CreateTabMenu()
     end)
 
     function m:Refresh()
-        local n, w = #tabOrder, 140
+        local g = self.group
+        if not (g and IndexOf(groups, g)) then self:Hide(); return end
+        local order = g.order
+        local n, w = #order, 140
         local rows = math.min(n, TAB_MENU_MAX_ROWS)
         self.offset = math.max(0, math.min(self.offset, n - rows))
         for i = 1, rows do
-            local key = tabOrder[self.offset + i]
+            local key = order[self.offset + i]
             local row = Row(i)
             row.key = key
             local f = windows[key]
             local unread = f and f.unread or 0
             local name = ShortName(key)
-            local r, g, bl = KeyRGB(key)
-            if key == ns.activeKey then
-                row.text:SetText(Colorize(name, r or 1, g or 1, bl or 1))
+            local r, gr, bl = KeyRGB(key)
+            if key == g.active then
+                row.text:SetText(Colorize(name, r or 1, gr or 1, bl or 1))
             elseif unread > 0 then
                 row.text:SetText(KeyColorize(key, name .. " (" .. unread .. ")"))
             else
                 row.text:SetText("|cff9a9aa8" .. name .. "|r")
             end
             w = math.max(w, row.text:GetStringWidth() + 40)
-            row.mark:SetVertexColor(r or C.accent[1], g or C.accent[2], bl or C.accent[3], 1)
-            row.mark:SetShown(key == ns.activeKey)
+            row.mark:SetVertexColor(r or C.accent[1], gr or C.accent[2], bl or C.accent[3], 1)
+            row.mark:SetShown(key == g.active)
             row:Show()
         end
         for i = rows + 1, #self.rows do self.rows[i]:Hide() end
@@ -1679,14 +2005,18 @@ local function CreateTabMenu()
     return m
 end
 
-local function ToggleTabMenu()
+local function ToggleTabMenu(btn)
     local m = tabMenu or CreateTabMenu()
-    if m:IsShown() then m:Hide(); return end
+    local g = btn.strip.group
+    if m:IsShown() and m.group == g then m:Hide(); return end
+    if not g then return end
+    m.group = g
+    m.anchor = btn
     m:SetScale(ns.DB.scale or 1)
     m:ClearAllPoints()
-    m:SetPoint("TOPRIGHT", tabMenuBtn, "BOTTOMRIGHT", 0, -2)
+    m:SetPoint("TOPRIGHT", btn, "BOTTOMRIGHT", 0, -2)
     -- start scrolled so the conversation you're on is in view
-    local idx = IndexOf(tabOrder, ns.activeKey) or 1
+    local idx = IndexOf(g.order, g.active) or 1
     m.offset = math.max(0, idx - TAB_MENU_MAX_ROWS)
     m:Refresh()
     m:Show()
@@ -1719,9 +2049,10 @@ local function StyleTabMenuBtn(b, hover)
     end
 end
 
-local function GetTabMenuButton()
-    if tabMenuBtn then return tabMenuBtn end
-    local b = CreateFrame("Button", nil, tabStrip, BACKDROP_TEMPLATE)
+local function GetTabMenuButton(strip)
+    if strip.menuBtn then return strip.menuBtn end
+    local b = CreateFrame("Button", nil, strip, BACKDROP_TEMPLATE)
+    b.strip = strip
     b:SetSize(46, 22)
     b.label = b:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
     b.label:SetPoint("LEFT", 7, 0)
@@ -1735,55 +2066,75 @@ local function GetTabMenuButton()
         b:SetBackdrop(classic and TOOLTIP_BD or FLAT)
         StyleTabMenuBtn(b)
     end)
-    b:RegisterForDrag("LeftButton")
-    b:SetScript("OnClick", ToggleTabMenu)
+    b:SetScript("OnClick", function(self)
+        if not ns.JustMoved() then ToggleTabMenu(self) end -- letting go after a move is no click
+    end)
     b:SetScript("OnEnter", function(self)
         StyleTabMenuBtn(self, true)
         local count = #(self.hidden or {})
-        ShowTooltip(self, "All conversations (" .. #tabOrder .. ")",
+        local g = self.strip.group
+        ShowTooltip(self, "All conversations (" .. (g and #g.order or 0) .. ")",
             (count > 0 and (count .. " more not shown as tabs.\n") or "") .. "Click: show the list\nDrag: move window")
     end)
     b:SetScript("OnLeave", function(self) StyleTabMenuBtn(self); GameTooltip:Hide() end)
-    -- dragging it moves the whole tabbed window, like a tab
-    b:SetScript("OnDragStart", function() local f = ActiveFrame(); if f then BeginMove(f) end end)
-    b:SetScript("OnDragStop", EndMove)
-    tabMenuBtn = b
+    -- dragging it moves the whole tabbed window (from the press, see BeginMove)
+    b:SetScript("OnMouseDown", function(self, button)
+        local f = button == "LeftButton" and self.strip.group and ActiveFrame(self.strip.group)
+        if f then BeginMove(f) end
+    end)
+    b:SetScript("OnMouseUp", EndMove)
+    strip.menuBtn = b
     return b
 end
 
-ns.RefreshTabs = function()
-    if not tabStrip then
-        tabStrip = CreateFrame("Frame", nil, UIParent)
-        tabStrip:SetHeight(22)
+local function GetStrip(g)
+    if g.strip then return g.strip end
+    local s = tremove(freeStrips)
+    if not s then
+        s = CreateFrame("Frame", nil, UIParent)
+        s:SetHeight(22)
+        s.buttons = {}
         -- the strip hides with the window (and on a tab switch): take the list with it
-        tabStrip:SetScript("OnHide", function()
-            if tabMenu and not tabMenu.keepOpen then tabMenu:Hide() end
+        s:SetScript("OnHide", function(self)
+            if tabMenu and tabMenu.anchor == self.menuBtn and not tabMenu.keepOpen then tabMenu:Hide() end
         end)
         -- mouse wheel over the tabs: next / previous tab
-        tabStrip:EnableMouseWheel(true)
-        tabStrip:SetScript("OnMouseWheel", function(_, delta) ns.CycleTab(-delta) end)
+        s:EnableMouseWheel(true)
+        s:SetScript("OnMouseWheel", function(self, delta)
+            if self.group then ns.CycleTab(-delta, self.group) end
+        end)
     end
-    local host = ActiveFrame()
-    -- a lone conversation needs no tab: the strip appears from two tabs up
-    if not ns.DB.tabbed or not host or #tabOrder < 2 then
-        tabStrip:Hide()
-        if ns.UpdateSessionUI then ns.UpdateSessionUI() end
+    s.group = g
+    g.strip = s
+    return s
+end
+
+local function RefreshGroup(g)
+    local host = ActiveFrame(g)
+    -- a lone conversation needs no tab: the strip appears from two tabs up,
+    -- or as soon as there is more than one tabbed window (so a tab can be
+    -- dragged from one to the other)
+    if not host or (#g.order < 2 and #groups < 2) then
+        if g.strip then g.strip:Hide() end
         return
     end
-    tabStrip:SetParent(host)
-    tabStrip:ClearAllPoints()
-    tabStrip:SetPoint("BOTTOMLEFT", host, "TOPLEFT", 0, -1)
-    tabStrip:SetPoint("BOTTOMRIGHT", host, "TOPRIGHT", 0, -1)
-    tabStrip:SetFrameLevel(host:GetFrameLevel() + 2)
+    local strip = GetStrip(g)
+    strip:SetParent(host)
+    strip:ClearAllPoints()
+    strip:SetPoint("BOTTOMLEFT", host, "TOPLEFT", 0, -1)
+    strip:SetPoint("BOTTOMRIGHT", host, "TOPRIGHT", 0, -1)
+    strip:SetFrameLevel(host:GetFrameLevel() + 2)
     local th = ns.DB.compact and 18 or 22 -- tab height (compact mode: lower)
-    tabStrip:SetHeight(th)
-    tabStrip:Show()
+    strip:SetHeight(th)
+    strip:Show()
 
-    local n, gap = #tabOrder, 2
+    local order = g.order
+    local buttons = strip.buttons
+    local n, gap = #order, 2
     local avail = host:GetWidth()
     local widths = {}
-    for i, key in ipairs(tabOrder) do
-        local b = GetTabButton(i)
+    for i, key in ipairs(order) do
+        local b = GetTabButton(strip, i)
         b.key = key
         b:SetHeight(th)
         StyleTab(b)
@@ -1800,7 +2151,7 @@ ns.RefreshTabs = function()
     if useMenu then
         -- as many as fit at their own width, but at least TAB_MENU_MIN; they
         -- are then stretched evenly so the row is filled up to the list button
-        room = avail - GetTabMenuButton():GetWidth() - gap
+        room = avail - GetTabMenuButton(strip):GetWidth() - gap
         local k, used = 0, 0
         for i = 1, n do
             if used + widths[i] > room then break end
@@ -1810,9 +2161,9 @@ ns.RefreshTabs = function()
         k = math.max(k, math.min(TAB_MENU_MIN, n))
         -- the active tab first, then tabs with unread whispers (so a new
         -- whisper never hides in the list), then the rest in tab order
-        local activeIdx = IndexOf(tabOrder, ns.activeKey)
+        local activeIdx = IndexOf(order, g.active)
         if activeIdx then shown[1] = activeIdx end
-        for i, key in ipairs(tabOrder) do
+        for i, key in ipairs(order) do
             if #shown >= k then break end
             if i ~= activeIdx and KeyUnread(key) > 0 then shown[#shown + 1] = i end
         end
@@ -1832,59 +2183,75 @@ ns.RefreshTabs = function()
     local isShown = {}
     for j, i in ipairs(shown) do
         isShown[i] = true
-        local b = tabButtons[i]
+        local b = buttons[i]
         local w = even
         if j == k then w = room - x end -- last tab takes the rounding leftover
         b:SetWidth(w)
         b:ClearAllPoints()
-        b:SetPoint("BOTTOMLEFT", tabStrip, "BOTTOMLEFT", x, 0)
+        b:SetPoint("BOTTOMLEFT", strip, "BOTTOMLEFT", x, 0)
         b:Show()
         x = x + w + gap
     end
-    for i = 1, #tabButtons do
-        if not isShown[i] then tabButtons[i]:Hide() end
+    for i = 1, #buttons do
+        if not isShown[i] then buttons[i]:Hide() end
     end
 
+    local menuBtn = strip.menuBtn
     if useMenu then
         local hidden = {}
-        for i, key in ipairs(tabOrder) do
+        for i, key in ipairs(order) do
             if not isShown[i] then hidden[#hidden + 1] = key end
         end
-        tabMenuBtn.hidden = hidden
-        tabMenuBtn:SetHeight(th)
-        tabMenuBtn:ClearAllPoints()
-        tabMenuBtn:SetPoint("BOTTOMRIGHT", tabStrip, "BOTTOMRIGHT", 0, 0)
-        StyleTabMenuBtn(tabMenuBtn)
-        tabMenuBtn:Show()
-        if tabMenu and tabMenu:IsShown() then tabMenu:Refresh() end
+        menuBtn.hidden = hidden
+        menuBtn:SetHeight(th)
+        menuBtn:ClearAllPoints()
+        menuBtn:SetPoint("BOTTOMRIGHT", strip, "BOTTOMRIGHT", 0, 0)
+        StyleTabMenuBtn(menuBtn)
+        menuBtn:Show()
+        if tabMenu and tabMenu:IsShown() and tabMenu.group == g then tabMenu:Refresh() end
     else
-        if tabMenuBtn then tabMenuBtn:Hide() end
-        if tabMenu then tabMenu:Hide() end
+        if menuBtn then menuBtn:Hide() end
+        if tabMenu and tabMenu.group == g then tabMenu:Hide() end
     end
+end
+
+ns.RefreshTabs = function()
+    if ns.DB.tabbed then
+        for _, g in ipairs(groups) do RefreshGroup(g) end
+    end
+    if tabMenu and tabMenu:IsShown() and not IndexOf(groups, tabMenu.group) then tabMenu:Hide() end
     if ns.UpdateSessionUI then ns.UpdateSessionUI() end
 end
 
--- Next (step 1) / previous (step -1) tab, wrapping around.
-ns.CycleTab = function(step)
-    local n = #tabOrder
-    if not ns.DB.tabbed or n == 0 then return end
-    local i = IndexOf(tabOrder, ns.activeKey)
+-- Next (step 1) / previous (step -1) tab of a tabbed window (the one last
+-- switched in if none is given), wrapping around.
+ns.CycleTab = function(step, g)
+    g = g or focusGroup or groups[1]
+    if not ns.DB.tabbed or not g or #g.order == 0 then return end
+    local order = g.order
+    local n = #order
+    local i = IndexOf(order, g.active)
     if i then
         i = (i - 1 + step) % n + 1
     else
         i = step > 0 and 1 or n
     end
-    ns.ActivateTab(tabOrder[i])
+    ns.ActivateTab(order[i])
 end
 
 -- Jump to the next conversation with unread whispers: the next unread tab
 -- after the one you're on, else the most recent unread whisper.
 ns.NextUnread = function()
     if ns.DB.tabbed then
-        local n = #tabOrder
-        local cur = IndexOf(tabOrder, ns.activeKey) or 0
+        -- every tabbed window's tabs, one after the other
+        local all = {}
+        for _, g in ipairs(groups) do
+            for _, key in ipairs(g.order) do all[#all + 1] = key end
+        end
+        local n = #all
+        local cur = IndexOf(all, ns.activeKey) or 0
         for s = 1, n do
-            local key = tabOrder[(cur - 1 + s) % n + 1]
+            local key = all[(cur - 1 + s) % n + 1]
             if key ~= ns.activeKey and KeyUnread(key) > 0 then ns.ActivateTab(key); return end
         end
     end
@@ -1912,8 +2279,14 @@ ns.ToggleWindows = function()
     end
 
     if ns.DB.tabbed then
-        local key = (ns.activeKey and IndexOf(tabOrder, ns.activeKey) and ns.activeKey) or tabOrder[1]
-        if key then ns.ActivateTab(key); return end
+        if #groups > 0 then
+            -- every tabbed window back, the main one last (on top, with the focus)
+            for i = #groups, 1, -1 do
+                local g = groups[i]
+                ns.ActivateTab(g.active or g.order[1])
+            end
+            return
+        end
     else
         local any = false
         for _, key in ipairs(toggledOff) do
@@ -1964,8 +2337,18 @@ end
 -- shown window under the mouse, else the one with the newest message.
 local function TargetWindow()
     if ns.DB.tabbed then
+        -- the tabbed window under the mouse, else the one last switched in
+        for _, g in ipairs(groups) do
+            local f = ActiveFrame(g)
+            if f and f:IsShown() and f:IsMouseOver() then return f end
+        end
         local f = ActiveFrame()
-        return f and f:IsShown() and f or nil
+        if f and f:IsShown() then return f end
+        for _, g in ipairs(groups) do
+            f = ActiveFrame(g)
+            if f and f:IsShown() then return f end
+        end
+        return nil
     end
     local best
     for key, f in pairs(windows) do
@@ -2025,7 +2408,7 @@ do
     local watcher = CreateFrame("Frame")
     if pcall(watcher.RegisterEvent, watcher, "GLOBAL_MOUSE_DOWN") then
         watcher:SetScript("OnEvent", function()
-            CloseIfOutside(tabMenu, tabMenuBtn)
+            if tabMenu then CloseIfOutside(tabMenu, tabMenu.anchor) end
             local r = ns.replyMenu
             if r then CloseIfOutside(r, r.anchor, r.owner) end
             local p = Emoji.picker
@@ -2065,7 +2448,6 @@ ns.StopFlash = StopFlash
 ns.FillMessages = FillMessages
 ns.RecolorAll = RecolorAll
 ns.GetWindow = GetWindow
-ns.tabOrder = tabOrder
 ns.IndexOf = IndexOf
 ns.AddTab = AddTab
 ns.CloseAllWindows = CloseAllWindows

@@ -11,7 +11,7 @@ Works on **Retail** (12.1.5, plus the 12.1.7 PTR) and **Forever**.
 ## What it does
 
 ### A window for every conversation
-Each whisper opens in a clean, compact window. You can have them all in one window with a tab per person, or keep them as separate windows you can move and resize anywhere. With just one conversation open, the tab strip hides itself.
+Each whisper opens in a clean, compact window. You can have them all in one window with a tab per person, or keep them as separate windows you can move and resize anywhere. With just one conversation open, the tab strip hides itself. Drag a tab off to give it a window of its own, and drag it onto another window to put them back together.
 
 ### Write longer messages
 Type up to 1000 characters. The text box grows as you type, and DMme sends a long message as several whispers, in order. You see it as one message, and so does the other person if they have DMme 1.7.0 or newer. Everyone else gets normal separate whispers.

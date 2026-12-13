@@ -9,11 +9,9 @@ local AddFilter = ns.AddFilter
 local AnySecret = ns.AnySecret
 local BNKeyFromID = ns.BNKeyFromID
 local FullName = ns.FullName
-local IndexOf = ns.IndexOf
 local Print = ns.Print
 local SendWhisperTo = ns.SendWhisperTo
 local ShortName = ns.ShortName
-local tabOrder = ns.tabOrder
 local windows = ns.windows
 
 local function HasConversation(key)
@@ -315,11 +313,7 @@ ns.TogglePin = function(name)
         ns.DB.pinned[key] = true
         Print(ShortName(key) .. " pinned to the top of the whisper list.")
     end
-    local i = IndexOf(tabOrder, key)
-    if i then
-        table.remove(tabOrder, i)
-        ns.InsertTab(key)
-    end
+    ns.RepinTab(key)
     if ns.DB.tabbed then ns.RefreshTabs() end
     ns.UpdateSessionUI()
 end

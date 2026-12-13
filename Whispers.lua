@@ -20,7 +20,6 @@ local Lower = ns.Lower
 local GetWindow = ns.GetWindow
 local GuildInviteName = ns.GuildInviteName
 local InMyGroup = ns.InMyGroup
-local IndexOf = ns.IndexOf
 local IsBN = ns.IsBN
 local IsFriendly = ns.IsFriendly
 local IsSecret = ns.IsSecret
@@ -40,7 +39,6 @@ local Trim = ns.Trim
 local UpdateTitle = ns.UpdateTitle
 local defaults = ns.defaults
 local playerName = ns.playerName
-local tabOrder = ns.tabOrder
 local whoAlias = ns.whoAlias
 local whoPending = ns.whoPending
 local windows = ns.windows
@@ -448,7 +446,7 @@ local function AddLine(key, text, incoming, guid, censoredLine)
     elseif hold then
         heldOpen[key] = true
     elseif ns.DB.tabbed then
-        if wantOpen or (f and IndexOf(tabOrder, key)) then
+        if wantOpen or (f and ns.HasTab(key)) then
             if incoming then
                 f = AddTab(key) -- new tab in the background (shows it if nothing is open)
             elseif key ~= ns.activeKey or not f or not f:IsShown() then

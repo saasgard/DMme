@@ -17,7 +17,6 @@ local FLAT = ns.FLAT
 local FlatButton = ns.FlatButton
 local FullName = ns.FullName
 local Lower = ns.Lower
-local IndexOf = ns.IndexOf
 local IsBN = ns.IsBN
 local KeyColorize = ns.KeyColorize
 local KeyInfo = ns.KeyInfo
@@ -33,7 +32,6 @@ local Skin = ns.Skin
 local SkinHeader = ns.SkinHeader
 local UIAccent = ns.UIAccent
 local WHITE = ns.WHITE
-local tabOrder = ns.tabOrder
 local windows = ns.windows
 
 ----------------------------------------------------------------------
@@ -43,7 +41,7 @@ local mmButton
 local LIST_ROWS, LIST_ROW_H = 10, 36
 
 local function IsActiveConversation(key)
-    if ns.DB.tabbed then return IndexOf(tabOrder, key) ~= nil end
+    if ns.DB.tabbed then return ns.HasTab(key) end
     local f = windows[key]
     return f and f:IsShown() or false
 end
@@ -125,7 +123,7 @@ end
 local function RemoveSession(key)
     ns.session[key] = nil
     local f = windows[key]
-    if ns.DB.tabbed and IndexOf(tabOrder, key) then
+    if ns.DB.tabbed and ns.HasTab(key) then
         ns.CloseTab(key)
     elseif f then
         f:Hide()
