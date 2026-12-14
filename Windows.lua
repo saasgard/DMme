@@ -428,7 +428,7 @@ end
 -- a long session and make the window jump on the next drag until a /reload.
 local MIN_W, MIN_H, MAX_W, MAX_H = 380, 170, 900, 700
 local mover = CreateFrame("Frame")
-local drag -- { f, sizing, cx, cy, left, top, w, h, moved } while a drag is on
+local drag -- { f, sizing, plain, cx, cy, left, top, w, h, moved } while a drag is on
 local MOVE_START = 3 -- pixels the mouse moves while held before a press moves the window
 local lastMoved = 0 -- GetTime() when a move ended: the click that ends it is no click
 
@@ -437,6 +437,21 @@ local lastMoved = 0 -- GetTime() when a move ended: the click that ends it is no
 -- Until the mouse moves MOVE_START pixels it is just a click.
 ns.JustMoved = function() return GetTime() - lastMoved < 0.3 end
 
+-- Let DMme's other windows (History, Settings, small lists) be dragged the
+-- same way, by pressing on any free spot of the window. Also raises it.
+ns.MakeMovable = function(f)
+    f:EnableMouse(true)
+    f:SetScript("OnMouseDown", function(self, button)
+        self:Raise()
+        if button == "LeftButton" then ns.BeginMove(self, nil, true) end
+    end)
+    f:SetScript("OnMouseUp", function() ns.EndMove() end)
+    -- hidden mid-drag (Escape): stop following the cursor
+    f:HookScript("OnHide", function(self)
+        if drag and drag.f == self then ns.EndMove() end
+    end)
+end
+
 local function EndMove()
     local d = drag
     if not d then return end
@@ -444,6 +459,7 @@ local function EndMove()
     mover:SetScript("OnUpdate", nil)
     if not (d.sizing or d.moved) then return end -- a click: nothing moved
     if d.moved then lastMoved = GetTime() end
+    if d.plain then return end -- not a whisper window: it keeps no saved spot
     SavePosition(d.f)
     if ns.DB.tabbed and ns.RefreshTabs then ns.RefreshTabs() end
 end
@@ -474,14 +490,14 @@ local function DragUpdate()
     end
 end
 
-local function BeginMove(f, sizing)
+local function BeginMove(f, sizing, plain)
     if drag then EndMove() end
     local left, top = f:GetLeft(), f:GetTop()
     if not (left and top) then return end
     local s = f:GetEffectiveScale()
     local cx, cy = GetCursorPosition()
     drag = {
-        f = f, sizing = sizing, cx = cx / s, cy = cy / s,
+        f = f, sizing = sizing, plain = plain, cx = cx / s, cy = cy / s,
         left = left, top = top, w = f:GetWidth(), h = f:GetHeight(),
     }
     if sizing then PlaceTopLeft(f, left, top) end -- size from a plain top-left anchor
@@ -2440,6 +2456,8 @@ ns.FlatButton = FlatButton
 ns.DEFAULT_REPLIES = DEFAULT_REPLIES
 ns.Trim = Trim
 ns.ApplyPosition = ApplyPosition
+ns.BeginMove = BeginMove
+ns.EndMove = EndMove
 ns.LayoutButtons = LayoutButtons
 ns.DayBreak = DayBreak
 ns.UpdateTitle = UpdateTitle

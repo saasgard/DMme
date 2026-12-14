@@ -1,3 +1,7 @@
+# DMme 1.12.1
+
+- The History and Settings windows, the copy box in History, the muted list and the spam words list now move as soon as you drag them, like the whisper windows.
+
 # DMme 1.12.0
 
 - With the tabbed window you can drag a tab off the tabs to give that conversation a window of its own. The window follows the mouse until you let go. Drag a tab onto another window's tabs or title bar to move it there; that spot gets an outline while you hold it over it. New whispers still open in the main window.
