@@ -615,7 +615,7 @@ local BTN_SHAPE_OPTIONS = {
     { id = "square", label = "Rounded square" },
     { id = "bubble", label = "Bubble only" },
 }
-local BTN_THEME_SHAPE = { modern = "square", classic = "gold", midnight = "steel" }
+local BTN_THEME_SHAPE = { modern = "square", classic = "gold", gray = "steel", midnight = "steel" }
 local BTN_SHAPES = {
     gold   = { back = "face",   glow = "round",  ring = true },
     steel  = { back = "face",   glow = "round",  ring = true, grey = true },

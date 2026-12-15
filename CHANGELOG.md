@@ -1,3 +1,10 @@
+# DMme 1.13.0
+
+- New Gray theme. It is the Forever look as it was until now, with the grey window border.
+- Forever now has a gold border, like the character frame, and a slightly warmer header.
+- In Forever, Gray and Midnight the class icon in the window header has the same space on every side. It used to touch the top and left edge of the border. The header is a few pixels taller in these themes to make room.
+- /dm theme gray (or grey) switches to the new theme.
+
 # DMme 1.12.1
 
 - The History and Settings windows, the copy box in History, the muted list and the spam words list now move as soon as you drag them, like the whisper windows.

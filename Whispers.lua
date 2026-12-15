@@ -763,7 +763,7 @@ events:SetScript("OnEvent", function(self, event, ...)
             end
         end
         ns.DB = DMmeDB
-        if ns.DB.theme ~= "classic" and ns.DB.theme ~= "midnight" then ns.DB.theme = "modern" end
+        if not ns.IsGameStyle() then ns.DB.theme = "modern" end
         LoadPalette(ns.DB.theme)
         RunThemeHooks() -- anything built before the saved settings were loaded
         ApplyFontSize()

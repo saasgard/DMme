@@ -138,7 +138,7 @@ StaticPopupDialogs["DMME_CLEAR_HISTORY"] = {
     timeout = 0, whileDead = true, hideOnEscape = true, preferredIndex = 3,
 }
 
--- Switch theme ("modern" = Dark, "classic" = Forever, "midnight" = Midnight), live.
+-- Switch theme ("modern" = Dark, "classic" = Forever, "gray" = Gray, "midnight" = Midnight), live.
 local function SetTheme(name)
     local valid = false
     for _, o in ipairs(THEME_OPTIONS) do if o.id == name then valid = true end end
@@ -528,7 +528,7 @@ local function CreateSettings()
     Page("Look")
     Section("Theme")
     Dropdown("Theme", THEME_OPTIONS, function() return ns.DB.theme end, SetTheme,
-        "Dark: DMme's flat dark look.\nForever: like the game's classic windows (gold border).\nMidnight: like the current game's dark-metal windows.\nForever and Midnight also show chat lines the game's way:\n\"[Name] whispers: ...\"")
+        "Dark: DMme's flat dark look.\nForever: like the game's classic windows, with a gold border\nlike the character frame.\nGray: the same with a grey border.\nMidnight: like the current game's dark-metal windows.\nForever, Gray and Midnight also show chat lines the game's way:\n\"[Name] whispers: ...\"")
     Check("Class colors for names and messages", "Names, whisper text, unread markers, tabs and list previews use the player's class color.\nOff: the whisper color. Battle.net friends are always blue.",
         function() return ns.DB.classColors end, function(v) ns.DB.classColors = v; RecolorAll() end)
     Check("Show emoji", "Shows pictures for emoji shortcuts like :) :D <3 :fire:\nand for real emoji (e.g. from the Battle.net phone app).\nAlso adds an emoji button to the whisper box.\nOthers see what you typed (\":fire:\") unless they use DMme too.",
@@ -544,7 +544,7 @@ local function CreateSettings()
     Section("Minimap and floating button")
     Dropdown("Button shape", ns.BTN_SHAPE_OPTIONS, function() return ns.DB.buttonLook.shape end,
         function(id) ns.SetButtonLook("shape", id) end,
-        "Match theme: a rounded square in Dark, a gold ring in Forever\nand a steel ring in Midnight.")
+        "Match theme: a rounded square in Dark, a gold ring in Forever\nand a steel ring in Gray and Midnight.")
     Dropdown("Button color", ns.BTN_COLOR_OPTIONS, function() return ns.DB.buttonLook.color end,
         function(id) ns.SetButtonLook("color", id) end,
         "The color of the speech bubble and of the glow for unread whispers.")
@@ -913,9 +913,9 @@ SlashCmdList.DMME = function(input)
         ns.ClearAllUnread()
         Print("All whispers marked as read.")
     elseif cmd == "theme" then
-        -- /dm theme dark|forever|midnight  (no name = next theme)
+        -- /dm theme dark|forever|gray|midnight  (no name = next theme)
         local names = { dark = "modern", modern = "modern", flat = "modern",
-            forever = "classic", classic = "classic", game = "classic", midnight = "midnight" }
+            forever = "classic", classic = "classic", game = "classic", gray = "gray", grey = "gray", midnight = "midnight" }
         local want = names[rest:lower()]
         if not want then
             for i, o in ipairs(THEME_OPTIONS) do
@@ -950,7 +950,7 @@ SlashCmdList.DMME = function(input)
         Print("  /dm keep day|week|month|3months|6months|year|forever - how long history is kept")
         Print("  /dm clear [name] - delete saved logs")
         Print("  /dm stats - size of the saved history")
-        Print("  /dm theme [dark|forever|midnight] - switch the look (now " .. ThemeLabel() .. ")")
+        Print("  /dm theme [dark|forever|gray|midnight] - switch the look (now " .. ThemeLabel() .. ")")
         Print("  /dm reset | closeall")
     end
 end

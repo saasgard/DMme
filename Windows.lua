@@ -381,7 +381,12 @@ end
 ----------------------------------------------------------------------
 -- Compact mode (Settings > Look): smaller header and less padding.
 local COMPACT_HEADER_H = 26
-local function HeaderH() return ns.DB.compact and COMPACT_HEADER_H or HEADER_H end
+-- game styles get a taller header: the dialog border eats ~6px of it
+local function HeaderH()
+    local h = ns.DB.compact and COMPACT_HEADER_H or HEADER_H
+    if IsGameStyle() then h = h + (ns.DB.compact and 4 or 6) end
+    return h
+end
 
 -- Screen size in f's own coordinates (f may have its own scale).
 local function ScreenSize(f)
@@ -598,11 +603,24 @@ local function LayoutButtons(f)
     f.header:SetHeight(hh - 1 - (f.header.pad or 1))
     if f.minimized then f:SetHeight(hh) end
     local ring = compact and 18 or 24
+    -- cy = middle of the header band, measured from the top of the frame
+    local cy, ringX = hh / 2, 6
+    if IsGameStyle() then
+        -- the band sits inside the dialog border here: centre the icon in the
+        -- part of the band the border leaves visible and give it the same
+        -- space on the left as above and below
+        local hpad = 6 -- visible thickness of the dialog border
+        local bandH = hh - 1 - hpad
+        local gap = compact and 3 or 5
+        ring = math.min(ring, bandH - 2 * gap)
+        cy = hpad + bandH / 2
+        ringX = hpad + (bandH - ring) / 2
+    end
     f.iconRing:SetSize(ring, ring)
     f.iconRing:ClearAllPoints()
-    f.iconRing:SetPoint("LEFT", f, "TOPLEFT", 6, -(hh / 2))
+    f.iconRing:SetPoint("LEFT", f, "TOPLEFT", ringX, -cy)
     f.close:ClearAllPoints()
-    f.close:SetPoint("RIGHT", f, "TOPRIGHT", -6, -(hh / 2))
+    f.close:SetPoint("RIGHT", f, "TOPRIGHT", -6, -cy)
     f.body:ClearAllPoints()
     f.body:SetPoint("TOPLEFT", 0, -hh)
     f.body:SetPoint("BOTTOMRIGHT", 0, 0)
@@ -644,15 +662,15 @@ local function LayoutButtons(f)
     f.title:ClearAllPoints()
     f.subtitle:ClearAllPoints()
     f.subtitle:SetPoint("BOTTOMLEFT", f.iconRing, "BOTTOMRIGHT", 7, 0)
-    f.subtitle:SetPoint("BOTTOMRIGHT", f, "TOPRIGHT", right, -(hh / 2 + ring / 2))
+    f.subtitle:SetPoint("BOTTOMRIGHT", f, "TOPRIGHT", right, -(cy + ring / 2))
     if compact then
         -- one line: just the name, centred in the header (details are in its tooltip)
         f.title:SetPoint("LEFT", f.iconRing, "RIGHT", 7, 0)
-        f.title:SetPoint("RIGHT", f, "TOPRIGHT", right, -(hh / 2))
+        f.title:SetPoint("RIGHT", f, "TOPRIGHT", right, -cy)
         f.subtitle:Hide()
     else
         f.title:SetPoint("TOPLEFT", f.iconRing, "TOPRIGHT", 7, 0)
-        f.title:SetPoint("TOPRIGHT", f, "TOPRIGHT", right, -(hh / 2 - ring / 2))
+        f.title:SetPoint("TOPRIGHT", f, "TOPRIGHT", right, -(cy - ring / 2))
         f.subtitle:Show()
     end
 
@@ -1357,7 +1375,9 @@ local function CreateWindow(key)
     -- Escape closes the window
     tinsert(UISpecialFrames, f:GetName())
 
-    LayoutButtons(f)
+    -- runs now and again on every theme switch (the icon sits differently
+    -- inside the game-style border)
+    OnTheme(function() LayoutButtons(f) end)
 
     FillMessages(f)
     -- restore the unread count saved before a /reload

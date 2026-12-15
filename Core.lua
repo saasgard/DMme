@@ -149,10 +149,11 @@ local C = {
 ----------------------------------------------------------------------
 -- Themes (Settings > Look > Theme):
 --   "modern"   = Dark: DMme's flat dark look (the palette above)
---   "classic"  = Forever: like the game's classic windows (gold dialog
---                border, tooltip-style insets, red buttons with gold text)
+--   "classic"  = Forever: the game's classic windows, with the border tinted
+--                gold like the character frame (red buttons with gold text)
+--   "gray"     = Gray: the same, with the dialog border's own grey
 --   "midnight" = Midnight: like the current game's dark-metal windows
--- "classic" and "midnight" are both "game style": they also use the game's
+-- "classic", "gray" and "midnight" are "game style": they also use the game's
 -- check boxes and chat-style lines ("[Name] whispers: ...").
 -- The C tables are changed in place, so code that reads C at draw time picks
 -- the theme up automatically; things set once at creation register with
@@ -161,6 +162,7 @@ local C = {
 local THEME_OPTIONS = {
     { id = "modern",   label = "Dark" },
     { id = "classic",  label = "Forever" },
+    { id = "gray",     label = "Gray" },
     { id = "midnight", label = "Midnight" },
 }
 local PALETTE = { modern = {} }
@@ -185,9 +187,20 @@ PALETTE.classic = {
     tabOff   = { 0.03, 0.03, 0.03, 0.92 },
     tabHover = { 0.14, 0.11, 0.07, 0.95 },
 }
+-- Gray: Forever as it was before the gold tint (the dialog border's own grey)
+PALETTE.gray = {}
+for k, v in pairs(PALETTE.classic) do PALETTE.gray[k] = v end
+-- Forever: border and insets tinted gold-bronze like the character frame
+for k, v in pairs({
+    frameBorder = { 1, 0.78, 0.32, 1 },       -- tint on the grey dialog border
+    border      = { 0.78, 0.6, 0.28, 1 },
+    insetBorder = { 0.8, 0.62, 0.28, 1 },
+    header      = { 0.2, 0.14, 0.06, 0.88 },
+    header2     = { 0.06, 0.045, 0.02, 0.88 },
+}) do PALETTE.classic[k] = v end
 -- Midnight: the Forever look with a dark steel border and cooler, bluer darks
 PALETTE.midnight = {}
-for k, v in pairs(PALETTE.classic) do PALETTE.midnight[k] = v end
+for k, v in pairs(PALETTE.gray) do PALETTE.midnight[k] = v end
 for k, v in pairs({
     bg          = { 0.045, 0.05, 0.065, 0.97 },
     header      = { 0.11, 0.12, 0.15, 0.9 },
@@ -229,11 +242,12 @@ local TOOLTIP_BD = {
 }
 
 local themeHooks = {}
--- true for the game-style themes (Forever, Midnight)
-local function IsGameStyle() return ns.DB ~= nil and (ns.DB.theme == "classic" or ns.DB.theme == "midnight") end
+-- true for the game-style themes (Forever, Gray, Midnight)
+local GAME_STYLE = { classic = true, gray = true, midnight = true }
+local function IsGameStyle() return ns.DB ~= nil and GAME_STYLE[ns.DB.theme] == true end
 
 -- The pieces BackdropTemplate builds the border from; Midnight greys out the
--- gold dialog border so it reads as dark metal.
+-- grey dialog border fully so it reads as dark metal.
 local BD_PIECES = { "TopLeftCorner", "TopRightCorner", "BottomLeftCorner", "BottomRightCorner",
     "TopEdge", "BottomEdge", "LeftEdge", "RightEdge" }
 local function SetBorderDesaturated(f, on)
