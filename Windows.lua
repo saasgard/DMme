@@ -381,10 +381,10 @@ end
 ----------------------------------------------------------------------
 -- Compact mode (Settings > Look): smaller header and less padding.
 local COMPACT_HEADER_H = 26
--- game styles get a taller header: the dialog border eats ~6px of it
+-- game styles get a slightly taller header: the dialog border eats ~6px of it
 local function HeaderH()
     local h = ns.DB.compact and COMPACT_HEADER_H or HEADER_H
-    if IsGameStyle() then h = h + (ns.DB.compact and 4 or 6) end
+    if IsGameStyle() then h = h + (ns.DB.compact and 4 or 2) end
     return h
 end
 
@@ -590,6 +590,14 @@ function ns.LayoutInput(f)
     ScrollToCursor(f)
 end
 
+-- Screen pixels per unit of frame f.
+local function PixelsPerUnit(f)
+    local _, screenH
+    if GetPhysicalScreenSize then _, screenH = GetPhysicalScreenSize() end
+    if not screenH or screenH <= 0 then return 1 end
+    return f:GetEffectiveScale() * screenH / 768
+end
+
 -- Lay out a whisper window: header size (compact mode), action buttons
 -- (a row of text buttons under the header, or icons in the header next to
 -- the gear) and the message / input areas. Called on creation and whenever
@@ -600,25 +608,35 @@ local function LayoutButtons(f)
     local pad = compact and 4 or 8
 
     -- header
-    f.header:SetHeight(hh - 1 - (f.header.pad or 1))
+    -- Everything around the icon is measured in whole screen pixels. Parts of a
+    -- pixel get rounded differently per edge, which makes the gaps uneven and
+    -- one side of the class colour frame thicker than the others.
+    local k = PixelsPerUnit(f)
+    local function Px(units) return math.max(1, math.floor(units * k + 0.5)) end
+    local game = IsGameStyle()
+    local lineY = Px(hh - 1) -- top of the line under the header
+    f.header:SetHeight(lineY / k - (f.header.pad or 1))
+    f.accentLine:SetHeight(Px(1) / k)
     if f.minimized then f:SetHeight(hh) end
-    local ring = compact and 18 or 24
-    -- cy = middle of the header band, measured from the top of the frame
-    local cy, ringX = hh / 2, 6
-    if IsGameStyle() then
-        -- the band sits inside the dialog border here: centre the icon in the
-        -- part of the band the border leaves visible and give it the same
-        -- space on the left as above and below
-        local hpad = 6 -- visible thickness of the dialog border
-        local bandH = hh - 1 - hpad
-        local gap = compact and 3 or 5
-        ring = math.min(ring, bandH - 2 * gap)
-        cy = hpad + bandH / 2
-        ringX = hpad + (bandH - ring) / 2
-    end
+    -- the band starts where the window border ends; the game's dialog border
+    -- covers 5 units
+    local top = Px(game and 5 or 1)
+    local ringPx = Px(compact and 18 or (game and 22 or 24))
+    if (lineY - top - ringPx) % 2 == 1 then ringPx = ringPx - 1 end -- same gap above and below
+    local gapPx = (lineY - top - ringPx) / 2
+    local ring = ringPx / k
+    local ringX = (game and top + gapPx or Px(6)) / k
+    local ringY = (top + gapPx) / k
+    local cy = ringY + ring / 2 -- middle of the header band, from the top of the frame
     f.iconRing:SetSize(ring, ring)
     f.iconRing:ClearAllPoints()
-    f.iconRing:SetPoint("LEFT", f, "TOPLEFT", ringX, -cy)
+    f.iconRing:SetPoint("TOPLEFT", f, "TOPLEFT", ringX, -ringY)
+    local edge = Px(1) / k
+    for _, t in ipairs({ f.iconBack, f.icon }) do
+        t:ClearAllPoints()
+        t:SetPoint("TOPLEFT", edge, -edge)
+        t:SetPoint("BOTTOMRIGHT", -edge, edge)
+    end
     f.close:ClearAllPoints()
     f.close:SetPoint("RIGHT", f, "TOPRIGHT", -6, -cy)
     f.body:ClearAllPoints()
@@ -661,16 +679,19 @@ local function LayoutButtons(f)
     local right = -(76 + iconsW)
     f.title:ClearAllPoints()
     f.subtitle:ClearAllPoints()
-    f.subtitle:SetPoint("BOTTOMLEFT", f.iconRing, "BOTTOMRIGHT", 7, 0)
-    f.subtitle:SetPoint("BOTTOMRIGHT", f, "TOPRIGHT", right, -(cy + ring / 2))
+    -- the two lines need 23 units, also next to a smaller icon
+    local textH = math.max(ring, 23)
+    local over = (textH - ring) / 2
+    f.subtitle:SetPoint("BOTTOMLEFT", f.iconRing, "BOTTOMRIGHT", 7, -over)
+    f.subtitle:SetPoint("BOTTOMRIGHT", f, "TOPRIGHT", right, -(cy + textH / 2))
     if compact then
         -- one line: just the name, centred in the header (details are in its tooltip)
         f.title:SetPoint("LEFT", f.iconRing, "RIGHT", 7, 0)
         f.title:SetPoint("RIGHT", f, "TOPRIGHT", right, -cy)
         f.subtitle:Hide()
     else
-        f.title:SetPoint("TOPLEFT", f.iconRing, "TOPRIGHT", 7, 0)
-        f.title:SetPoint("TOPRIGHT", f, "TOPRIGHT", right, -(cy - ring / 2))
+        f.title:SetPoint("TOPLEFT", f.iconRing, "TOPRIGHT", 7, over)
+        f.title:SetPoint("TOPRIGHT", f, "TOPRIGHT", right, -(cy - textH / 2))
         f.subtitle:Show()
     end
 
@@ -750,7 +771,7 @@ local function UpdateTitle(f)
     -- game styles: gold line like the game's windows (the name already shows the class)
     local line = IsGameStyle() and C.accent or acc
     f.accentLine:SetVertexColor(line[1], line[2], line[3], 0.9)
-    f.iconRing:SetBackdropBorderColor(acc[1], acc[2], acc[3], 1)
+    f.iconFrame:SetVertexColor(acc[1], acc[2], acc[3], 1)
     f.glow:SetBackdropBorderColor(acc[1], acc[2], acc[3], 1)
     for _, btn in ipairs(f.actionButtons) do btn.accent = acc end
     if f.edit:HasFocus() then
@@ -1001,15 +1022,18 @@ local function CreateWindow(key)
     accentLine:SetHeight(1)
     f.accentLine = accentLine
 
-    local iconRing = CreateFrame("Frame", nil, f, BACKDROP_TEMPLATE)
-    iconRing:SetSize(24, 24) -- size and place: LayoutButtons
-    iconRing:SetBackdrop({ bgFile = WHITE, edgeFile = WHITE, edgeSize = 1 })
-    iconRing:SetBackdropColor(0, 0, 0, 1)
+    -- class colour square, black square on top, then the icon
+    -- (sizes and places: LayoutButtons)
+    local iconRing = CreateFrame("Frame", nil, f)
+    iconRing:SetSize(24, 24)
     f.iconRing = iconRing
-    local icon = iconRing:CreateTexture(nil, "ARTWORK")
-    icon:SetPoint("TOPLEFT", 1, -1)
-    icon:SetPoint("BOTTOMRIGHT", -1, 1)
-    f.icon = icon
+    f.iconFrame = iconRing:CreateTexture(nil, "BACKGROUND")
+    f.iconFrame:SetTexture(WHITE)
+    f.iconFrame:SetAllPoints()
+    f.iconBack = iconRing:CreateTexture(nil, "BORDER")
+    f.iconBack:SetTexture(WHITE)
+    f.iconBack:SetVertexColor(0, 0, 0, 1)
+    f.icon = iconRing:CreateTexture(nil, "ARTWORK")
 
     f.title = f:CreateFontString(nil, "OVERLAY", "GameFontNormal")
     f.title:SetJustifyH("LEFT") -- placed by LayoutButtons
@@ -1378,6 +1402,13 @@ local function CreateWindow(key)
     -- runs now and again on every theme switch (the icon sits differently
     -- inside the game-style border)
     OnTheme(function() LayoutButtons(f) end)
+    -- the header is laid out in screen pixels, so redo it when their size changes
+    local scaleWatch = CreateFrame("Frame", nil, f)
+    scaleWatch:RegisterEvent("UI_SCALE_CHANGED")
+    scaleWatch:RegisterEvent("DISPLAY_SIZE_CHANGED")
+    scaleWatch:SetScript("OnEvent", function()
+        C_Timer.After(0, function() LayoutButtons(f) end)
+    end)
 
     FillMessages(f)
     -- restore the unread count saved before a /reload

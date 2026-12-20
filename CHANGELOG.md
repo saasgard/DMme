@@ -1,3 +1,9 @@
+# DMme 1.13.1
+
+- The header of whisper windows is a little lower in Forever, Gray and Midnight, so the messages get more room.
+- The space around the class icon is now the same above, below and to the left. It could be off by a few pixels, depending on your UI scale.
+- The class colour frame around the icon has the same thickness on all four sides. One side was sometimes twice as thick.
+
 # DMme 1.13.0
 
 - New Gray theme. It is the Forever look as it was until now, with the grey window border.

@@ -61,7 +61,10 @@ local windows = ns.windows
 local function ApplyScale(s)
     s = math.floor(s * 100 + 0.5) / 100
     ns.DB.scale = s
-    for _, f in pairs(windows) do f:SetScale(s) end
+    for _, f in pairs(windows) do
+        f:SetScale(s)
+        LayoutButtons(f) -- the header is laid out in screen pixels
+    end
     if ns.hist then ns.hist:SetScale(s) end
     if ns.settings then ns.settings:SetScale(s) end
     if ns.DB.tabbed then ns.RefreshTabs() end
