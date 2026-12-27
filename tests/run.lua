@@ -301,5 +301,116 @@ eq(itemRef, "player:Mrs Karma", "shift-click, no chat box: game's /who as usual"
 modifier = false
 IsModifiedClick, ChatEdit_GetActiveWindow, ns.ShowCopyBox = nil, nil, realCopy
 
+----------------------------------------------------------------------
+-- Tooltips: one layout, long control lists behind Shift
+----------------------------------------------------------------------
+local tip = { lines = {} }
+function tip:SetOwner(o) self.owner, self.lines, self.shown = o, {}, false end
+function tip:SetText(t) self.lines = { t } end
+function tip:AddLine(t) self.lines[#self.lines + 1] = t end
+function tip:AddDoubleLine(l, r) self.lines[#self.lines + 1] = l .. "=" .. r end
+function tip:NumLines() return #self.lines end
+function tip:Show() self.shown = true end
+function tip:Hide() self.shown, self.owner = false, nil end
+function tip:IsShown() return self.shown end
+function tip:IsOwned(o) return self.owner == o end
+local function text() return table.concat(tip.lines, "/") end
+local realTip, shift = GameTooltip, false
+GameTooltip = tip
+IsShiftKeyDown = function() return shift end
+local function press(down) shift = down; ns.RedrawTooltip(nil, nil, "LSHIFT") end
+local owner = {}
+local three = { { "Left-click", "a" }, { "Right-click", "b" }, { "Drag", "c" } }
+ns.ShowTooltip(owner, "Title", "Text")
+eq(text(), "Title/Text", "tooltip without controls: no hint")
+ns.ShowTooltip(owner, "Title", nil, { { "Drag", "c" } })
+eq(text(), "Title/Drag=c", "a short control list is always shown")
+ns.ShowTooltip(owner, "Title", "Text", three)
+eq(text(), "Title/Text/ /Hold Shift for controls", "a long control list waits for Shift")
+press(true)
+eq(text(), "Title/Text/ /Left-click=a/Right-click=b/Drag=c", "Shift shows the controls")
+press(false)
+eq(text(), "Title/Text/ /Hold Shift for controls", "letting go hides them again")
+tip:SetOwner("another addon"); tip:SetText("Theirs"); tip:Show()
+press(true)
+eq(text(), "Theirs", "another addon's tooltip is left alone")
+shift = false
+ns.ShowTooltip(owner, "Title", nil, three)
+ns.HideTooltip()
+press(true)
+eq(tip.shown, false, "Shift doesn't bring back a hidden tooltip")
+shift = false
+ns.DB.profiles["Mrs Karma"] = { t = now, guild = "The Guild", zone = "Darnassus" }
+ns.ShowPlayerTooltip(owner, "ANCHOR_TOP", "Mrs Karma", three)
+eq(tip.lines[1], "Mrs Karma", "player tooltip: whole name")
+eq(text():find("<The Guild>/Darnassus/", 1, true) ~= nil, true, "player tooltip: guild and zone")
+eq(tip.lines[#tip.lines], "Hold Shift for controls", "player tooltip: hint last")
+ns.DB.minimap, ns.DB.floatButton = {}, { locked = true }
+ns.ShowSessionTooltip(owner, nil, "float")
+eq(tip.lines[#tip.lines], "Hold Shift for controls", "button tooltip: hint last")
+press(true)
+eq(tip.lines[#tip.lines], "Locked=unlock in Settings > General", "button tooltip: locked button")
+
+----------------------------------------------------------------------
+-- Whisper list: tooltip on the rows (the real window on fake frames)
+----------------------------------------------------------------------
+shift = false
+local FakeFrame
+local fakeMethods = {
+    SetScript = function(f, k, fn) f.scripts[k] = fn end,
+    HookScript = function(f, k, fn) f.scripts[k] = f.scripts[k] or fn end,
+    GetScript = function(f, k) return f.scripts[k] end,
+    CreateTexture = function() return FakeFrame() end,
+    CreateFontString = function() return FakeFrame() end,
+    Show = function(f) f.shown = true end,
+    Hide = function(f) f.shown = false end,
+    SetShown = function(f, on) f.shown = on and true or false end,
+    IsShown = function(f) return f.shown end,
+    IsMouseOver = function() return false end,
+    GetCenter = function(f) return f.x or 100, 100 end,
+    GetEffectiveScale = function() return 1 end,
+    GetStringWidth = function() return 50 end,
+}
+FakeFrame = function()
+    local f = setmetatable({ scripts = {}, shown = true }, { __index = function(_, k)
+        if fakeMethods[k] then return fakeMethods[k] end
+        if type(k) == "string" and k:match("^[A-Z]") and not k:match("Corner$") and not k:match("Edge$") then return function() end end
+    end })
+    return f
+end
+local realCreate, realParent = CreateFrame, UIParent
+CreateFrame, UIParent = FakeFrame, FakeFrame()
+ns.DB.menu, ns.DB.buttons = {}, {}
+for i = 1, 30 do ns.session[("Friend %02d"):format(i)] = { t = now - i, text = "hi", incoming = true } end
+local list = ns.CreateSessionPanel()
+list.shown = true
+list:Refresh()
+local row = list.rows[1]
+eq(row.key, "Friend 01", "list: newest first")
+row.scripts.OnEnter(row)
+eq(tip.lines[1], "Friend 01", "list tooltip: the name")
+eq(tip.lines[#tip.lines - 1], "Right-click=player menu", "list tooltip: right-click")
+eq(tip.lines[#tip.lines], "Shift-click=keep this list open", "list tooltip: Shift-click")
+list.scripts.OnMouseWheel(list, -1)
+eq(row.key, "Friend 02", "list: scrolled by one")
+eq(tip.lines[1], "Friend 02", "list tooltip follows when the list scrolls")
+wipe(ns.session)
+list:Refresh()
+eq(tip.shown, false, "list tooltip goes away with its row")
+CreateFrame, UIParent = realCreate, realParent
+GameTooltip, IsShiftKeyDown = realTip, nil
+
+----------------------------------------------------------------------
+-- Header: the middle of the band, below the border in the game styles
+----------------------------------------------------------------------
+local placed
+local region = { ClearAllPoints = function() end, SetPoint = function(_, ...) placed = { ... } end }
+ns.DB.theme = "modern"
+ns.PlaceInHeader(region, "f", "LEFT", 8, 33)
+eq(placed[3] .. placed[5], "TOPLEFT-17", "header middle in Dark")
+ns.DB.theme = "classic"
+ns.PlaceInHeader(region, "f", "RIGHT", -6, 33)
+eq(placed[3] .. placed[5], "TOPRIGHT-19", "header middle in Forever")
+
 print(("%d passed, %d failed"):format(passed, failed))
 if failed > 0 then os.exit(1) end

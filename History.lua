@@ -24,6 +24,7 @@ local SetLogging = ns.SetLogging
 local ShortName = ns.ShortName
 local Skin = ns.Skin
 local SkinHeader = ns.SkinHeader
+local PlaceInHeader = ns.PlaceInHeader
 local UIAccent = ns.UIAccent
 local WHITE = ns.WHITE
 local msgFont = ns.msgFont
@@ -110,11 +111,11 @@ local function ShowCopyLog(title, text)
         OnUIAccent(function(r, g, b) line:SetVertexColor(r, g, b, 0.9) end)
 
         c.title = c:CreateFontString(nil, "OVERLAY", "GameFontNormal")
-        c.title:SetPoint("LEFT", c, "TOPLEFT", 10, -15)
+        PlaceInHeader(c.title, c, "LEFT", 10, 29)
 
         local close = FlatButton(c, "x", { bare = true, width = 20, height = 20,
             font = "GameFontHighlight", hoverColor = { 0.9, 0.25, 0.25 } })
-        close:SetPoint("TOPRIGHT", -4, -5)
+        PlaceInHeader(close, c, "RIGHT", -4, 29)
         close:SetScript("OnClick", function() c:Hide() end)
 
         local hint = c:CreateFontString(nil, "OVERLAY", "GameFontDisableSmall")
@@ -218,7 +219,7 @@ local function CreateHistory()
 
     local icon = h:CreateTexture(nil, "ARTWORK")
     icon:SetSize(22, 22)
-    icon:SetPoint("LEFT", h, "TOPLEFT", 8, -(HEADER_H / 2))
+    PlaceInHeader(icon, h, "LEFT", 8, HEADER_H - 1)
     icon:SetTexture("Interface\\Icons\\INV_Misc_Book_09")
     icon:SetTexCoord(0.08, 0.92, 0.08, 0.92)
 
@@ -228,7 +229,7 @@ local function CreateHistory()
 
     local close = FlatButton(h, "x", { bare = true, width = 20, height = 20,
         font = "GameFontHighlight", hoverColor = { 0.9, 0.25, 0.25 } })
-    close:SetPoint("TOPRIGHT", -6, -7)
+    PlaceInHeader(close, h, "RIGHT", -6, HEADER_H - 1)
     close:SetScript("OnClick", function() h:Hide() end)
 
     local toggle = FlatButton(h, "Logging: OFF", { width = 110,
@@ -264,7 +265,7 @@ local function CreateHistory()
     local ph = searchBox:CreateFontString(nil, "OVERLAY", "GameFontDisableSmall")
     ph:SetPoint("LEFT", 8, 0)
     ph:SetText("Search names or messages...")
-    ph:SetTextColor(0.4, 0.4, 0.46)
+    OnTheme(function() ph:SetTextColor(unpack(C.muted)) end)
     searchBox:EnableMouse(true)
     searchBox:SetScript("OnMouseDown", function() search:SetFocus() end)
     search:SetScript("OnEscapePressed", function(self) self:ClearFocus() end)

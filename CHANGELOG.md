@@ -1,3 +1,12 @@
+# DMme 1.14.0
+
+- Tooltips are shorter. Tabs, the minimap button and the floating button now say "Hold Shift for controls", and holding Shift shows what the clicks and drags do.
+- Hovering a tab or a name in the whisper list shows the player's level, class, guild and zone, when DMme knows them.
+- The whisper list tooltip also tells you that right-click opens the player menu and Shift-click keeps the list open.
+- All tooltips have the same layout and colours, and the longer ones in Settings no longer break lines in odd places.
+- In Forever, Gray and Midnight the icon, title and X are now centred in the header of every DMme window.
+- The grey hint text in the search and message boxes is easier to read.
+
 # DMme 1.13.1
 
 - The header of whisper windows is a little lower in Forever, Gray and Midnight, so the messages get more room.

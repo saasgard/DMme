@@ -28,8 +28,10 @@ local OnUIAccent = ns.OnUIAccent
 local ShortName = ns.ShortName
 local ShowPlayerMenu = ns.ShowPlayerMenu
 local ShowTooltip = ns.ShowTooltip
+local HideTooltip = ns.HideTooltip
 local Skin = ns.Skin
 local SkinHeader = ns.SkinHeader
+local PlaceInHeader = ns.PlaceInHeader
 local UIAccent = ns.UIAccent
 local WHITE = ns.WHITE
 local windows = ns.windows
@@ -202,7 +204,9 @@ local function CreateSessionPanel()
     end
     local function Tab(mode, text, tip)
         local t = CreateFrame("Button", nil, p)
-        t:SetSize(74, 22)
+        -- the game styles' header band is lower and less tall: keep the
+        -- underline the same distance from the line under the header
+        OnTheme(function(game) t:SetSize(74, game and 18 or 22) end)
         t.mode = mode
         t.label = t:CreateFontString(nil, "OVERLAY", "GameFontHighlight")
         t.label:SetPoint("CENTER", 0, 1)
@@ -223,19 +227,19 @@ local function CreateSessionPanel()
             StyleTabs()
             ShowTooltip(self, text, tip)
         end)
-        t:SetScript("OnLeave", function() StyleTabs(); GameTooltip:Hide() end)
+        t:SetScript("OnLeave", function() StyleTabs(); HideTooltip() end)
         tabs[#tabs + 1] = t
         return t
     end
     local recentTab = Tab("recent", "Recent", "Whispers this session.")
-    recentTab:SetPoint("LEFT", p, "TOPLEFT", 8, -15)
+    PlaceInHeader(recentTab, p, "LEFT", 8, 29)
     local friendsTab = Tab("friends", "Friends", "Friends who are online.\nClick one to start a chat in DMme.")
     friendsTab:SetPoint("LEFT", recentTab, "RIGHT", 4, 0)
     p.mode = (ns.DB.listMode == "friends") and "friends" or "recent"
 
     local close = FlatButton(p, "x", { bare = true, width = 20, height = 20,
         font = "GameFontHighlight", hoverColor = { 0.9, 0.25, 0.25 } })
-    close:SetPoint("TOPRIGHT", -4, -5)
+    PlaceInHeader(close, p, "RIGHT", -4, 29)
     close:SetScript("OnClick", function() p:Hide() end)
 
     local clear = FlatButton(p, "Clear all", { hoverColor = { 0.9, 0.25, 0.25 },
@@ -338,6 +342,26 @@ local function CreateSessionPanel()
         C_Timer.After(0.3, function() self.pending = nil; if self:IsShown() then self:Refresh() end end)
     end)
 
+    -- Who the row is and what the clicks do, on the side of the list with most room.
+    local function ShowRowTip(r)
+        r.tipKey = r.key
+        local x, mid = r:GetCenter(), UIParent:GetCenter()
+        local right = x and mid and x * r:GetEffectiveScale() > mid * UIParent:GetEffectiveScale()
+        ns.ShowPlayerTooltip(r, right and "ANCHOR_LEFT" or "ANCHOR_RIGHT", r.key,
+            { { "Right-click", "player menu" }, { "Shift-click", "keep this list open" } })
+    end
+    local function HideRowTip(r)
+        if r.tipKey then r.tipKey = nil; HideTooltip() end
+    end
+    -- the list scrolled or changed: the row under the mouse may be someone else now
+    local function UpdateRowTips()
+        for _, r in ipairs(p.rows) do
+            if r.tipKey and r.tipKey ~= r.key then
+                if r.key and r:IsShown() then ShowRowTip(r) else HideRowTip(r) end
+            end
+        end
+    end
+
     p.rows = {}
     for i = 1, LIST_ROWS do
         local r = CreateFrame("Button", nil, p, BACKDROP_TEMPLATE)
@@ -392,8 +416,15 @@ local function CreateSessionPanel()
         r.preview:SetJustifyH("LEFT")
         r.preview:SetWordWrap(false)
 
-        r:SetScript("OnEnter", function(self) self:SetBackdropColor(1, 1, 1, 0.06) end)
-        r:SetScript("OnLeave", function(self) self:SetBackdropColor(0, 0, 0, 0) end)
+        r:SetScript("OnEnter", function(self)
+            self:SetBackdropColor(1, 1, 1, 0.06)
+            if self.key then ShowRowTip(self) end
+        end)
+        r:SetScript("OnLeave", function(self)
+            self:SetBackdropColor(0, 0, 0, 0)
+            HideRowTip(self)
+        end)
+        r:SetScript("OnHide", HideRowTip)
         r:RegisterForClicks("LeftButtonUp", "RightButtonUp")
         r:SetScript("OnClick", function(self, button)
             if not self.key then return end
@@ -477,6 +508,7 @@ local function CreateSessionPanel()
         if self.mode == "friends" then
             shown = RefreshFriends(self)
             self:SetHeight(34 + math.max(shown, 1) * LIST_ROW_H + (shown == 0 and 20 or 6))
+            UpdateRowTips()
             return
         end
         friendsTab.label:SetText("Friends")
@@ -527,6 +559,7 @@ local function CreateSessionPanel()
             end
         end
         self:SetHeight(34 + math.max(shown, 1) * LIST_ROW_H + (shown == 0 and 20 or 6))
+        UpdateRowTips()
     end
 
     ns.sessionPanel = p
@@ -535,12 +568,24 @@ end
 
 -- Tooltip with the latest conversations (minimap button + addon compartment).
 local function ShowSessionTooltip(owner, anchorPoint, isMinimapButton)
-    GameTooltip:SetOwner(owner, anchorPoint or "ANCHOR_LEFT")
-    GameTooltip:SetText("DMme", UIAccent())
-    local keys = SessionKeys()
-    if #keys == 0 then
-        GameTooltip:AddLine("No whispers yet this session.", 0.6, 0.6, 0.65)
-    else
+    local controls = {
+        { "Left-click", "whispers and friends" },
+        { "Right-click", "settings" },
+        -- the addon menu (compartment) may not pass middle clicks, so only promise Shift-click there
+        { isMinimapButton and "Middle- or Shift-click" or "Shift-click", "mark all as read" },
+    }
+    if isMinimapButton == "float" and ns.DB.floatButton.locked then
+        controls[#controls + 1] = { "Locked", "unlock in Settings > General" }
+    elseif isMinimapButton then
+        controls[#controls + 1] = { "Drag", "move button" }
+        if isMinimapButton == "float" then controls[#controls + 1] = { "Ctrl + scroll", "resize" } end
+    end
+    ns.OpenTooltip(owner, anchorPoint or "ANCHOR_LEFT", function()
+        GameTooltip:SetText("DMme", UIAccent())
+        local keys = SessionKeys()
+        if #keys == 0 then
+            GameTooltip:AddLine("No whispers yet this session.", 0.8, 0.8, 0.8)
+        end
         for i = 1, math.min(5, #keys) do
             local key = keys[i]
             local unread = KeyUnread(key)
@@ -548,24 +593,8 @@ local function ShowSessionTooltip(owner, anchorPoint, isMinimapButton)
             GameTooltip:AddDoubleLine(ShortName(key) .. (unread > 0 and ("  " .. KeyColorize(key, "(" .. unread .. ")")) or ""),
                 ns.session[key] and Ago(ns.session[key].t) or "pinned", cr or 1, cg or 1, cb or 1, 0.6, 0.6, 0.65)
         end
-    end
-    GameTooltip:AddLine(" ")
-    GameTooltip:AddLine("|cffffd100Left-click|r  whispers and online friends", 0.8, 0.8, 0.8)
-    GameTooltip:AddLine("|cffffd100Right-click|r  settings", 0.8, 0.8, 0.8)
-    -- the addon menu (compartment) may not pass middle clicks, so only promise Shift-click there
-    GameTooltip:AddLine("|cffffd100" .. (isMinimapButton and "Middle- or Shift-click" or "Shift-click")
-        .. "|r  mark all as read", 0.8, 0.8, 0.8)
-    if isMinimapButton == "float" then
-        if ns.DB.floatButton.locked then
-            GameTooltip:AddLine("Locked (unlock in Settings > General)", 0.6, 0.6, 0.65)
-        else
-            GameTooltip:AddLine("|cffffd100Drag|r  move button", 0.8, 0.8, 0.8)
-            GameTooltip:AddLine("|cffffd100Ctrl + scroll|r  resize", 0.8, 0.8, 0.8)
-        end
-    elseif isMinimapButton then
-        GameTooltip:AddLine("|cffffd100Drag|r  move button" .. (ns.DB.minimap.detached and " (anywhere)" or ""), 0.8, 0.8, 0.8)
-    end
-    GameTooltip:Show()
+        ns.AddTooltipControls(controls)
+    end)
 end
 
 -- anchor: frame to open next to (default: the minimap button)
@@ -821,7 +850,7 @@ local function BuildDMmeButton(name, parent)
     b:SetClampedToScreen(true)
     -- we save the position ourselves; don't let the game's layout cache fight us
     if b.SetDontSavePosition then b:SetDontSavePosition(true) end
-    b:SetScript("OnLeave", function() GameTooltip:Hide() end)
+    b:SetScript("OnLeave", function() HideTooltip() end)
     return b
 end
 
@@ -829,7 +858,7 @@ ns.CreateMinimapButton = function()
     if mmButton or not Minimap then return end
     local b = BuildDMmeButton("DMmeMinimapButton", Minimap)
     b:SetScript("OnDragStart", function(self)
-        GameTooltip:Hide()
+        HideTooltip()
         if ns.DB.minimap.detached then
             self:StartMoving() -- free-floating: drag anywhere
             return
@@ -904,7 +933,7 @@ ns.CreateFloatButton = function()
     UpdateButtonArt(b)
     b:SetScript("OnDragStart", function(self)
         if ns.DB.floatButton.locked then return end
-        GameTooltip:Hide()
+        HideTooltip()
         self:StartMoving()
     end)
     b:SetScript("OnDragStop", function(self)
@@ -983,6 +1012,7 @@ end
 -- shared with the files after this one (see their 'from earlier files')
 ns.ShowSessionTooltip = ShowSessionTooltip
 ns.ToggleSessionPanel = ToggleSessionPanel
+ns.CreateSessionPanel = CreateSessionPanel -- used by tests/run.lua
 ns.ClearAllUnread = ClearAllUnread
 ns.SetMinimapDetached = SetMinimapDetached
 ns.SetMinimapShown = SetMinimapShown

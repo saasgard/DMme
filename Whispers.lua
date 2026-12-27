@@ -34,6 +34,7 @@ local SESSION_LINES = ns.SESSION_LINES
 local ShortName = ns.ShortName
 local Skin = ns.Skin
 local SkinHeader = ns.SkinHeader
+local PlaceInHeader = ns.PlaceInHeader
 local StartFlash = ns.StartFlash
 local Trim = ns.Trim
 local UpdateTitle = ns.UpdateTitle
@@ -230,11 +231,11 @@ local function ShowMutedList()
         local header = m:CreateTexture(nil, "BORDER")
         SkinHeader(header, 29)
         local title = m:CreateFontString(nil, "OVERLAY", "GameFontNormal")
-        title:SetPoint("LEFT", m, "TOPLEFT", 12, -15)
+        PlaceInHeader(title, m, "LEFT", 12, 29)
         title:SetText("Muted players")
         local close = FlatButton(m, "x", { bare = true, width = 20, height = 20,
             font = "GameFontHighlight", hoverColor = { 0.9, 0.25, 0.25 } })
-        close:SetPoint("TOPRIGHT", -6, -5)
+        PlaceInHeader(close, m, "RIGHT", -6, 29)
         close:SetScript("OnClick", function() m:Hide() end)
 
         local empty = m:CreateFontString(nil, "OVERLAY", "GameFontDisable")
@@ -317,11 +318,11 @@ local function ShowSpamEditor()
         local header = e:CreateTexture(nil, "BORDER")
         SkinHeader(header, 29)
         local title = e:CreateFontString(nil, "OVERLAY", "GameFontNormal")
-        title:SetPoint("LEFT", e, "TOPLEFT", 12, -15)
+        PlaceInHeader(title, e, "LEFT", 12, 29)
         title:SetText("Spam filter words")
         local close = FlatButton(e, "x", { bare = true, width = 20, height = 20,
             font = "GameFontHighlight", hoverColor = { 0.9, 0.25, 0.25 } })
-        close:SetPoint("TOPRIGHT", -6, -5)
+        PlaceInHeader(close, e, "RIGHT", -6, 29)
         close:SetScript("OnClick", function() e:Hide() end)
 
         local hint = e:CreateFontString(nil, "OVERLAY", "GameFontDisableSmall")

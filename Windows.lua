@@ -46,16 +46,85 @@ local windows = ns.windows
 ----------------------------------------------------------------------
 -- Widgets
 ----------------------------------------------------------------------
--- title / text are English; translated through ns.L (Locales.lua)
-local function ShowTooltip(owner, title, text)
-    GameTooltip:SetOwner(owner, "ANCHOR_TOP")
-    GameTooltip:SetText(L[title], 1, 1, 1)
-    if text then GameTooltip:AddLine(L[text], nil, nil, nil, true) end
+-- Every DMme tooltip has the same layout: a white title (players in their
+-- class colour), light grey text, then the controls as "input ... action"
+-- with the input in gold. One or two controls are always shown. A longer
+-- list waits behind "Hold Shift for controls", so the tooltip stays small.
+local MAX_PLAIN_CONTROLS = 2
+local tipOwner, tipAnchor, tipDraw -- the tooltip on screen, to draw again when Shift changes
+
+-- controls: { { "Right-click", "close tab" }, ... }
+local function AddControls(controls)
+    if not controls or #controls == 0 then return end
+    if GameTooltip:NumLines() > 1 then GameTooltip:AddLine(" ") end
+    if #controls > MAX_PLAIN_CONTROLS and not IsShiftKeyDown() then
+        GameTooltip:AddLine(L["Hold Shift for controls"], 0.6, 0.6, 0.65)
+        return
+    end
+    for _, c in ipairs(controls) do
+        GameTooltip:AddDoubleLine(L[c[1]], L[c[2]], 1, 0.82, 0, 0.8, 0.8, 0.8)
+    end
+end
+
+-- draw() fills the tooltip; it runs again when Shift is pressed or let go.
+local function OpenTooltip(owner, anchor, draw)
+    tipOwner, tipAnchor, tipDraw = owner, anchor, draw
+    GameTooltip:SetOwner(owner, anchor)
+    draw()
     GameTooltip:Show()
 end
 
+local function HideTooltip()
+    tipOwner, tipDraw = nil, nil
+    GameTooltip:Hide()
+end
+
+local shiftWatch = CreateFrame("Frame")
+shiftWatch:RegisterEvent("MODIFIER_STATE_CHANGED")
+local function RedrawTooltip(_, _, key)
+    if not tipOwner or (key ~= "LSHIFT" and key ~= "RSHIFT") then return end
+    -- only while it is still ours: another addon may be using GameTooltip now
+    if not (GameTooltip:IsShown() and GameTooltip:IsOwned(tipOwner)) then return end
+    OpenTooltip(tipOwner, tipAnchor, tipDraw)
+end
+shiftWatch:SetScript("OnEvent", RedrawTooltip)
+
+-- title / text / controls are English; translated through ns.L (Locales.lua)
+local function ShowTooltip(owner, title, text, controls)
+    OpenTooltip(owner, "ANCHOR_TOP", function()
+        GameTooltip:SetText(L[title], 1, 1, 1)
+        if text then GameTooltip:AddLine(L[text], 0.8, 0.8, 0.8, true) end
+        AddControls(controls)
+    end)
+end
+
+-- Who a conversation is with: name, level, race and class, guild, zone.
+-- whoHint: say that the Who button finds what is missing.
+local function ShowPlayerTooltip(owner, anchor, key, controls, whoHint)
+    OpenTooltip(owner, anchor, function()
+        local r, g, b = KeyRGB(key)
+        GameTooltip:SetText(ShortName(key), r or 1, g or 1, b or 1)
+        local p = ns.DB.profiles[key]
+        local _, locClass, locRace, level = KeyInfo(key)
+        local parts = {}
+        if level then parts[#parts + 1] = "Level " .. level end
+        if locRace then parts[#parts + 1] = locRace end
+        if locClass then parts[#parts + 1] = locClass end
+        if #parts > 0 then GameTooltip:AddLine(table.concat(parts, " "), 1, 1, 1) end
+        if p then
+            if p.guild and p.guild ~= "" then GameTooltip:AddLine("<" .. p.guild .. ">", 0.25, 1, 0.25) end
+            if p.zone and p.zone ~= "" then GameTooltip:AddLine(p.zone, 0.8, 0.8, 0.8) end
+            local ago = math.floor((time() - (p.t or time())) / 60)
+            GameTooltip:AddLine("From /who " .. (ago < 1 and "just now" or (ago .. " min ago")), 0.6, 0.6, 0.65)
+        elseif locClass and whoHint then
+            GameTooltip:AddLine(level and "Click Who for guild and zone." or "Click Who for level, guild and zone.", 0.6, 0.6, 0.65)
+        end
+        AddControls(controls)
+    end)
+end
+
 -- Flat button with hover highlight and optional tooltip.
--- opts: { width, tooltip, tooltipText, bare (no background), hoverColor }
+-- opts: { width, tooltip, tooltipText, controls, bare (no background), hoverColor }
 local function FlatButton(parent, text, opts)
     opts = opts or {}
     local b = CreateFrame("Button", nil, parent, BACKDROP_TEMPLATE)
@@ -84,11 +153,11 @@ local function FlatButton(parent, text, opts)
         self:SetBackdropColor(unpack(C.buttonHi))
         self:SetBackdropBorderColor(hc[1], hc[2], hc[3], 1)
         self.label:SetTextColor(1, 1, 1)
-        if opts.tooltip then ShowTooltip(self, opts.tooltip, opts.tooltipText) end
+        if opts.tooltip then ShowTooltip(self, opts.tooltip, opts.tooltipText, opts.controls) end
     end)
     b:SetScript("OnLeave", function()
         normal()
-        GameTooltip:Hide()
+        HideTooltip()
     end)
     b:SetScript("OnMouseDown", function(self) self.label:SetPoint("CENTER", 1, -1) end)
     b:SetScript("OnMouseUp", function(self) self.label:SetPoint("CENTER", 0, 0) end)
@@ -97,7 +166,7 @@ end
 
 -- Small icon button for a whisper window's header: grey until hovered,
 -- then full colour with a tooltip (like the gear). `f` is the window.
-local function IconButton(f, texture, title, tip, onClick, id)
+local function IconButton(f, texture, title, tip, onClick, id, controls)
     local b = CreateFrame("Button", nil, f)
     b:SetSize(16, 16)
     b.id = id
@@ -108,9 +177,9 @@ local function IconButton(f, texture, title, tip, onClick, id)
     t:SetAlpha(0.75)
     b:SetScript("OnEnter", function(self)
         t:SetDesaturated(false); t:SetAlpha(1)
-        ShowTooltip(self, title, tip)
+        ShowTooltip(self, title, tip, controls)
     end)
-    b:SetScript("OnLeave", function() t:SetDesaturated(true); t:SetAlpha(0.75); GameTooltip:Hide() end)
+    b:SetScript("OnLeave", function() t:SetDesaturated(true); t:SetAlpha(0.75); HideTooltip() end)
     b:SetScript("OnMouseDown", function() t:SetPoint("TOPLEFT", 1, -1); t:SetPoint("BOTTOMRIGHT", 1, -1) end)
     b:SetScript("OnMouseUp", function() t:SetPoint("TOPLEFT", 0, 0); t:SetPoint("BOTTOMRIGHT", 0, 0) end)
     b:SetScript("OnClick", onClick)
@@ -226,7 +295,7 @@ local function CreateReplyMenu()
                 end
             end)
             a:SetScript("OnEnter", function(self) ShowTooltip(self, up and "Move up" or "Move down") end)
-            a:SetScript("OnLeave", function() GameTooltip:Hide() end)
+            a:SetScript("OnLeave", function() HideTooltip() end)
             return a
         end
         row.down = Arrow(false)
@@ -235,20 +304,14 @@ local function CreateReplyMenu()
         row.up:SetPoint("RIGHT", row.down, "LEFT", 0, 0)
         row:SetScript("OnEnter", function(self)
             self:SetBackdropColor(1, 1, 1, 0.08)
-            GameTooltip:SetOwner(self, "ANCHOR_RIGHT")
-            GameTooltip:SetText(self.reply or "", 1, 1, 1, 1, true)
-            if ns.DB.replyShiftSend then
-                GameTooltip:AddLine("Click: put it in the box", 1, 0.82, 0)
-                GameTooltip:AddLine("Shift-click: send now", 1, 0.82, 0)
-            else
-                GameTooltip:AddLine("Click: send now", 1, 0.82, 0)
-                GameTooltip:AddLine("Right-click or Shift-click: put it in the box to edit first", 1, 0.82, 0)
-            end
-            GameTooltip:Show()
+            -- the whole reply; what the clicks do is written at the top of the list
+            OpenTooltip(self, "ANCHOR_RIGHT", function()
+                GameTooltip:SetText(self.reply or "", 1, 1, 1, 1, true)
+            end)
         end)
         row:SetScript("OnLeave", function(self)
             self:SetBackdropColor(0, 0, 0, 0)
-            GameTooltip:Hide()
+            HideTooltip()
         end)
         row:SetScript("OnClick", function(self, button)
             local f = m.owner
@@ -338,11 +401,9 @@ function Emoji.CreatePicker()
         t:SetTexture(Emoji.PATH .. e[1])
         b:SetHighlightTexture("Interface\\Buttons\\UI-Common-MouseHilight", "ADD")
         b:SetScript("OnEnter", function(self)
-            GameTooltip:SetOwner(self, "ANCHOR_TOP")
-            GameTooltip:SetText(table.concat(e[3], "   "), 1, 1, 1)
-            GameTooltip:Show()
+            ShowTooltip(self, table.concat(e[3], "   "))
         end)
-        b:SetScript("OnLeave", function() GameTooltip:Hide() end)
+        b:SetScript("OnLeave", function() HideTooltip() end)
         b:SetScript("OnClick", function()
             local f = p.owner
             if not f then return end
@@ -1063,26 +1124,9 @@ local function CreateWindow(key)
     end)
     nameBtn:SetScript("OnMouseUp", EndMove)
     nameBtn:SetScript("OnEnter", function(self)
-        GameTooltip:SetOwner(self, "ANCHOR_BOTTOMLEFT")
-        local r, g, b = KeyRGB(f.key)
-        GameTooltip:SetText(ShortName(f.key), r or 1, g or 1, b or 1)
-        local p = ns.DB.profiles[f.key]
-        local _, locClass, locRace, level = KeyInfo(f.key)
-        if p then
-            local line = ((level and ("Level " .. level .. " ")) or "") .. (locRace or "") .. " " .. (locClass or "")
-            GameTooltip:AddLine(line, 1, 1, 1)
-            if p.guild and p.guild ~= "" then GameTooltip:AddLine("<" .. p.guild .. ">", 0.25, 1, 0.25) end
-            if p.zone and p.zone ~= "" then GameTooltip:AddLine(p.zone, 0.8, 0.8, 0.8) end
-            local ago = math.floor((time() - (p.t or time())) / 60)
-            GameTooltip:AddLine("From /who " .. (ago < 1 and "just now" or (ago .. " min ago")), 0.5, 0.5, 0.55)
-        elseif locClass then
-            GameTooltip:AddLine(((level and ("Level " .. level .. " ")) or "") .. (locRace or "") .. " " .. locClass, 1, 1, 1)
-            GameTooltip:AddLine(level and "Click Who for guild and zone." or "Click Who for level, guild and zone.", 0.5, 0.5, 0.55)
-        end
-        GameTooltip:AddLine("Right-click for player options.", 1, 0.82, 0)
-        GameTooltip:Show()
+        ShowPlayerTooltip(self, "ANCHOR_BOTTOMLEFT", f.key, { { "Right-click", "player menu" } }, true)
     end)
-    nameBtn:SetScript("OnLeave", function() GameTooltip:Hide() end)
+    nameBtn:SetScript("OnLeave", function() HideTooltip() end)
 
     local close = FlatButton(f, "x", { bare = true, width = 20, height = 20,
         font = "GameFontHighlight", hoverColor = { 0.9, 0.25, 0.25 } })
@@ -1115,7 +1159,7 @@ local function CreateWindow(key)
         gtex:SetVertexColor(a[1], a[2], a[3])
         ShowTooltip(self, "Settings", "Buttons, tabs, sound, logging...")
     end)
-    gear:SetScript("OnLeave", function() gtex:SetVertexColor(0.6, 0.6, 0.68); GameTooltip:Hide() end)
+    gear:SetScript("OnLeave", function() gtex:SetVertexColor(0.6, 0.6, 0.68); HideTooltip() end)
     gear:SetScript("OnMouseDown", function() gtex:SetPoint("TOPLEFT", 1, -1); gtex:SetPoint("BOTTOMRIGHT", 1, -1) end)
     gear:SetScript("OnMouseUp", function() gtex:SetPoint("TOPLEFT", 0, 0); gtex:SetPoint("BOTTOMRIGHT", 0, 0) end)
     gear:SetScript("OnClick", function() ns.ShowSettings() end)
@@ -1133,18 +1177,19 @@ local function CreateWindow(key)
         { "guild", "Guild Invite", "Guild Invite", "Shows the /ginvite command ready to copy and paste in chat.\n(The game only allows guild invites you send yourself.)", function() GuildInviteName(f.key) end, "Interface\\GossipFrame\\TabardGossipIcon" },
         { "party", "Invite", "Party Invite", "Invite this player to your group.", function() PartyInviteName(f.key) end, "Interface\\GossipFrame\\BattleMasterGossipIcon" },
         { "who", "Who", "Who", "Look up level, class and zone.", function() WhoName(f.key) end, "Interface\\Common\\UI-Searchbox-Icon" },
-        { "history", "History", "History and search", "Left-click: search this conversation, including saved history.\nRight-click: open the History window.\n(Ctrl+F in the text box also opens search.)",
+        { "history", "History", "History and search", "Search this conversation, including saved history.",
             function(_, button)
                 if button == "RightButton" then ns.ShowHistory(f.key) else SetSearch(f, not f.searchBar:IsShown()) end
-            end, "Interface\\GossipFrame\\PetitionGossipIcon" },
-        { "replies", "Replies", "Quick replies", "Send a saved reply with one click,\nor save what you have typed for next time.", function(self) ToggleReplies(f, self) end, "Interface\\GossipFrame\\GossipGossipIcon" },    }
+            end, "Interface\\GossipFrame\\PetitionGossipIcon",
+            { { "Right-click", "History window" }, { "Ctrl+F in the text box", "search" } } },
+        { "replies", "Replies", "Quick replies", "Send a saved reply with one click, or save what you have typed for next time.", function(self) ToggleReplies(f, self) end, "Interface\\GossipFrame\\GossipGossipIcon" },    }
     f.actionIcons = {}
     for _, a in ipairs(actions) do
-        local btn = FlatButton(body, a[2], { tooltip = a[3], tooltipText = a[4] })
+        local btn = FlatButton(body, a[2], { tooltip = a[3], tooltipText = a[4], controls = a[7] })
         btn.id = a[1]
         btn:SetScript("OnClick", a[5])
         f.actionButtons[#f.actionButtons + 1] = btn
-        f.actionIcons[#f.actionIcons + 1] = IconButton(f, a[6], a[3], a[4], a[5], a[1])
+        f.actionIcons[#f.actionIcons + 1] = IconButton(f, a[6], a[3], a[4], a[5], a[1], a[7])
         if a[1] == "history" then -- right-click opens the History window
             btn:RegisterForClicks("LeftButtonUp", "RightButtonUp")
             f.actionIcons[#f.actionIcons]:RegisterForClicks("LeftButtonUp", "RightButtonUp")
@@ -1199,7 +1244,7 @@ local function CreateWindow(key)
         bt:SetAlpha(1)
         ShowTooltip(self, "Open History", "All saved conversations in the History window.")
     end)
-    book:SetScript("OnLeave", function() bt:SetAlpha(0.8); GameTooltip:Hide() end)
+    book:SetScript("OnLeave", function() bt:SetAlpha(0.8); HideTooltip() end)
     book:SetScript("OnClick", function() ns.ShowHistory(f.key) end)
     searchBar.count = searchBar:CreateFontString(nil, "OVERLAY", "GameFontDisableSmall")
     searchBar.count:SetPoint("RIGHT", book, "LEFT", -6, 0)
@@ -1212,7 +1257,7 @@ local function CreateWindow(key)
     local sHint = searchBar:CreateFontString(nil, "OVERLAY", "GameFontDisableSmall")
     sHint:SetPoint("LEFT", 7, 0)
     sHint:SetText("Search this conversation...")
-    sHint:SetTextColor(0.4, 0.4, 0.46)
+    OnTheme(function() sHint:SetTextColor(unpack(C.muted)) end)
     searchBar:EnableMouse(true)
     searchBar:SetScript("OnMouseDown", function() sEdit:SetFocus() end)
     sEdit:SetScript("OnTextChanged", function(self)
@@ -1272,9 +1317,9 @@ local function CreateWindow(key)
     et:SetAlpha(0.7)
     emojiBtn:SetScript("OnEnter", function(self)
         et:SetDesaturated(false); et:SetAlpha(1)
-        ShowTooltip(self, "Emoji", "Pick an emoji to add to your message.\nShift-click to pick several.")
+        ShowTooltip(self, "Emoji", "Pick an emoji to add to your message.", { { "Shift-click one", "pick several" } })
     end)
-    emojiBtn:SetScript("OnLeave", function() et:SetDesaturated(true); et:SetAlpha(0.7); GameTooltip:Hide() end)
+    emojiBtn:SetScript("OnLeave", function() et:SetDesaturated(true); et:SetAlpha(0.7); HideTooltip() end)
     emojiBtn:SetScript("OnClick", function(self) Emoji.TogglePicker(f, self) end)
     f.emojiBtn = emojiBtn
 
@@ -1302,7 +1347,7 @@ local function CreateWindow(key)
     local placeholder = inputBox:CreateFontString(nil, "OVERLAY", "GameFontDisableSmall")
     placeholder:SetPoint("LEFT", 9, 0)
     placeholder:SetText("Whisper " .. ShortName(key) .. "...")
-    placeholder:SetTextColor(0.4, 0.4, 0.46)
+    OnTheme(function() placeholder:SetTextColor(unpack(C.muted)) end)
 
     inputBox:EnableMouse(true)
     inputBox:SetScript("OnMouseDown", function() edit:SetFocus() end)
@@ -1834,7 +1879,7 @@ local function TabDragUpdate()
         local x, y = GetCursorPosition()
         if math.abs(x - d.sx) < DRAG_START and math.abs(y - d.sy) < DRAG_START then return end
         d.moved = true
-        GameTooltip:Hide()
+        HideTooltip()
         -- a window's only tab has nothing to reorder: carry the window at once
         if #g.order == 1 then StartFloat(d) end
     end
@@ -1862,9 +1907,14 @@ local function TabDragUpdate()
     end
 end
 
-local TAB_TIP = "Left-click: switch\nRight-click or x: close tab\nDrag along the tabs: reorder\n"
-    .. "Drag off the tabs: open in its own window\nDrag onto another window: move it there\n"
-    .. "Mouse wheel: next / previous tab"
+local TAB_CONTROLS = {
+    { "Left-click", "switch" },
+    { "Right-click", "close tab" },
+    { "Mouse wheel", "next / previous tab" },
+    { "Drag along the tabs", "reorder" },
+    { "Drag off the tabs", "own window" },
+    { "Drag onto a window", "move it there" },
+}
 
 local function GetTabButton(strip, i)
     local b = strip.buttons[i]
@@ -1916,9 +1966,9 @@ local function GetTabButton(strip, i)
     b:SetScript("OnEnter", function(self)
         self.hover = true
         StyleTab(self)
-        ShowTooltip(self, ShortName(self.key), TAB_TIP)
+        ShowPlayerTooltip(self, "ANCHOR_TOP", self.key, TAB_CONTROLS)
     end)
-    b:SetScript("OnLeave", function() GameTooltip:Hide(); EndHover() end)
+    b:SetScript("OnLeave", function() HideTooltip(); EndHover() end)
     b:SetScript("OnHide", function(self) self.hover = nil end)
     -- Dragging is followed from the press itself, not the game's drag
     -- events: those start only after the mouse has moved a little, and they
@@ -1994,11 +2044,12 @@ local function CreateTabMenu()
         row.del:SetScript("OnClick", function() ns.CloseTab(row.key) end)
         row:SetScript("OnEnter", function(self)
             self:SetBackdropColor(1, 1, 1, 0.08)
-            ShowTooltip(self, ShortName(self.key), "Left-click: switch\nShift-click: switch, keep this list open\nRight-click: close tab")
+            ShowPlayerTooltip(self, "ANCHOR_TOP", self.key,
+                { { "Shift-click", "keep this list open" }, { "Right-click", "close tab" } })
         end)
         row:SetScript("OnLeave", function(self)
             self:SetBackdropColor(0, 0, 0, 0)
-            GameTooltip:Hide()
+            HideTooltip()
         end)
         row:SetScript("OnClick", function(self, button)
             if button == "LeftButton" then
@@ -2141,9 +2192,9 @@ local function GetTabMenuButton(strip)
         local count = #(self.hidden or {})
         local g = self.strip.group
         ShowTooltip(self, "All conversations (" .. (g and #g.order or 0) .. ")",
-            (count > 0 and (count .. " more not shown as tabs.\n") or "") .. "Click: show the list\nDrag: move window")
+            count > 0 and (count .. " more not shown as tabs.") or nil, { { "Drag", "move window" } })
     end)
-    b:SetScript("OnLeave", function(self) StyleTabMenuBtn(self); GameTooltip:Hide() end)
+    b:SetScript("OnLeave", function(self) StyleTabMenuBtn(self); HideTooltip() end)
     -- dragging it moves the whole tabbed window (from the press, see BeginMove)
     b:SetScript("OnMouseDown", function(self, button)
         local f = button == "LeftButton" and self.strip.group and ActiveFrame(self.strip.group)
@@ -2503,6 +2554,11 @@ end
 
 -- shared with the files after this one (see their 'from earlier files')
 ns.ShowTooltip = ShowTooltip
+ns.OpenTooltip = OpenTooltip
+ns.HideTooltip = HideTooltip
+ns.RedrawTooltip = RedrawTooltip
+ns.AddTooltipControls = AddControls
+ns.ShowPlayerTooltip = ShowPlayerTooltip
 ns.FlatButton = FlatButton
 ns.DEFAULT_REPLIES = DEFAULT_REPLIES
 ns.Trim = Trim

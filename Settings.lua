@@ -45,8 +45,10 @@ local ShowCopyLog = ns.ShowCopyLog
 local ShowSessionTooltip = ns.ShowSessionTooltip
 local ShowSpamEditor = ns.ShowSpamEditor
 local ShowTooltip = ns.ShowTooltip
+local HideTooltip = ns.HideTooltip
 local Skin = ns.Skin
 local SkinHeader = ns.SkinHeader
+local PlaceInHeader = ns.PlaceInHeader
 local SpamLogText = ns.SpamLogText
 local THEME_OPTIONS = ns.THEME_OPTIONS
 local ToggleSessionPanel = ns.ToggleSessionPanel
@@ -205,7 +207,7 @@ local function CreateSettings()
 
     local icon = s:CreateTexture(nil, "ARTWORK")
     icon:SetSize(22, 22)
-    icon:SetPoint("LEFT", s, "TOPLEFT", 8, -(HEADER_H / 2))
+    PlaceInHeader(icon, s, "LEFT", 8, HEADER_H - 1)
     icon:SetTexture(MEDIA_GEAR)
     OnUIAccent(function(r, g, b) icon:SetVertexColor(r, g, b) end)
     local title = s:CreateFontString(nil, "OVERLAY", "GameFontNormal")
@@ -214,7 +216,7 @@ local function CreateSettings()
 
     local close = FlatButton(s, "x", { bare = true, width = 20, height = 20,
         font = "GameFontHighlight", hoverColor = { 0.9, 0.25, 0.25 } })
-    close:SetPoint("TOPRIGHT", -6, -7)
+    PlaceInHeader(close, s, "RIGHT", -6, HEADER_H - 1)
     close:SetScript("OnClick", function() s:Hide() end)
 
     ------------------------------------------------------------------
@@ -336,7 +338,7 @@ local function CreateSettings()
         end)
         b:SetScript("OnLeave", function()
             box:SetBackdropBorderColor(unpack(C.border))
-            GameTooltip:Hide()
+            HideTooltip()
         end)
         checks[#checks + 1] = b
         y = y - ROW
@@ -464,21 +466,21 @@ local function CreateSettings()
     ------------------------------------------------------------------
     Page("General")
     Section("Windows")
-    Check("Tabbed window", "Put all whisper conversations in one window with a tab per player.\nRight-click a tab to close it. Drag a tab off the tabs to give\nit a window of its own, and onto another window to move it there.",
+    Check("Tabbed window", "Put all whisper conversations in one window with a tab per player.\nRight-click a tab to close it. Drag a tab off the tabs to give it a window of its own, and onto another window to move it there.",
         function() return ns.DB.tabbed end, SetTabbed)
-    Check("X closes all tabs", "With the tabbed window, the X closes every tab of that window\ninstead of just the one you're looking at.\nYour whispers stay in the whisper list.",
+    Check("X closes all tabs", "With the tabbed window, the X closes every tab of that window instead of just the one you're looking at.\nYour whispers stay in the whisper list.",
         function() return ns.DB.closeAllTabs end, function(v) ns.DB.closeAllTabs = v end)
     Check("Open automatically on new whisper", nil,
         function() return ns.DB.autoOpen end, function(v) ns.DB.autoOpen = v end)
-    Check("Wait until combat ends to open", "In combat, new whisper windows don't pop open in your face.\nThey open as soon as combat ends. You still hear the sound\nand see the minimap badge.",
+    Check("Wait until combat ends to open", "In combat, new whisper windows don't pop open in your face.\nThey open as soon as combat ends. You still hear the sound and see the minimap badge.",
         function() return ns.DB.combatHold end, function(v) ns.DB.combatHold = v end)
     Check("Hide whispers from the main chat", "Whispers only show in DMme, not in your normal chat tabs.",
         function() return ns.DB.hideFromChat end, function(v) ns.DB.hideFromChat = v end)
-    Check("   ...but show them there in combat", "With whispers hidden from the main chat, still let them\nthrough to your normal chat tabs while you're in combat,\nso you see them without a window popping open.",
+    Check("   ...but show them there in combat", "With whispers hidden from the main chat, still let them through to your normal chat tabs while you're in combat, so you see them without a window popping open.",
         function() return ns.DB.combatChat end, function(v) ns.DB.combatChat = v end)
-    Check("Pause in battlegrounds and arenas", "The game doesn't let addons whisper there. While you're in one,\nwhispers show in the normal chat, no windows open, and the\nReply key works the normal way. They still go in the whisper list.",
+    Check("Pause in battlegrounds and arenas", "The game doesn't let addons whisper there. While you're in one, whispers show in the normal chat, no windows open, and the Reply key works the normal way. They still go in the whisper list.",
         function() return ns.DB.pausePvP end, function(v) ns.DB.pausePvP = v; if ns.CheckPause then ns.CheckPause() end end)
-    Check("Fade when idle", "Windows turn see-through after a few seconds with no new\nmessages, and come back when you hover over them or type.",
+    Check("Fade when idle", "Windows turn see-through after a few seconds with no new messages, and come back when you hover over them or type.",
         function() return ns.DB.fadeIdle end, function(v) ns.DB.fadeIdle = v; ns.ApplyFade() end)
     Stepper("Faded window visibility", function() return math.floor(ns.DB.fadeAlpha * 100 + 0.5) .. "%" end,
         function(d) ns.DB.fadeAlpha = math.max(0.1, math.min(0.9, ns.DB.fadeAlpha + d * 0.1)) end,
@@ -487,7 +489,7 @@ local function CreateSettings()
     Section("Sound")
     Check("Play sound on new whisper", nil,
         function() return ns.DB.sound end, function(v) ns.DB.sound = v end)
-    Check("Flash the taskbar icon", "When the game is in the background, a new whisper makes\nthe WoW icon on your taskbar flash.",
+    Check("Flash the taskbar icon", "When the game is in the background, a new whisper makes the WoW icon on your taskbar flash.",
         function() return ns.DB.flashTaskbar end, function(v) ns.DB.flashTaskbar = v end)
     Dropdown("Whisper sound", SOUND_OPTIONS,
         function() return ns.DB.soundKit end,
@@ -505,7 +507,7 @@ local function CreateSettings()
         function() return ns.DB.minimap.detached end, SetMinimapDetached)
 
     Section("Floating button")
-    Check("Show floating button", "A second DMme button you can put anywhere on your screen.\nAddons that collect minimap buttons leave this one alone,\nso the minimap button can stay tucked away with the rest.\nDrag to move, Ctrl + scroll to resize.",
+    Check("Show floating button", "A second DMme button you can put anywhere on your screen.\nAddons that collect minimap buttons leave this one alone, so the minimap button can stay tucked away with the rest.\nDrag to move, Ctrl + scroll to resize.",
         function() return ns.DB.floatButton.show end, function(v) ns.SetFloatShown(v) end)
     Check("Lock floating button", "Stops it being dragged or resized by accident.",
         function() return ns.DB.floatButton.locked end, function(v) ns.DB.floatButton.locked = v end)
@@ -531,10 +533,10 @@ local function CreateSettings()
     Page("Look")
     Section("Theme")
     Dropdown("Theme", THEME_OPTIONS, function() return ns.DB.theme end, SetTheme,
-        "Dark: DMme's flat dark look.\nForever: like the game's classic windows, with a gold border\nlike the character frame.\nGray: the same with a grey border.\nMidnight: like the current game's dark-metal windows.\nForever, Gray and Midnight also show chat lines the game's way:\n\"[Name] whispers: ...\"")
+        "Dark: DMme's flat dark look.\nForever: like the game's classic windows, with a gold border like the character frame.\nGray: the same with a grey border.\nMidnight: like the current game's dark-metal windows.\nForever, Gray and Midnight also show chat lines the game's way: \"[Name] whispers: ...\"")
     Check("Class colors for names and messages", "Names, whisper text, unread markers, tabs and list previews use the player's class color.\nOff: the whisper color. Battle.net friends are always blue.",
         function() return ns.DB.classColors end, function(v) ns.DB.classColors = v; RecolorAll() end)
-    Check("Show emoji", "Shows pictures for emoji shortcuts like :) :D <3 :fire:\nand for real emoji (e.g. from the Battle.net phone app).\nAlso adds an emoji button to the whisper box.\nOthers see what you typed (\":fire:\") unless they use DMme too.",
+    Check("Show emoji", "Shows pictures for emoji shortcuts like :) :D <3 :fire: and for real emoji (e.g. from the Battle.net phone app).\nAlso adds an emoji button to the whisper box.\nOthers see what you typed (\":fire:\") unless they use DMme too.",
         function() return Emoji.On() end,
         function(v)
             ns.DB.emoji = v
@@ -547,7 +549,7 @@ local function CreateSettings()
     Section("Minimap and floating button")
     Dropdown("Button shape", ns.BTN_SHAPE_OPTIONS, function() return ns.DB.buttonLook.shape end,
         function(id) ns.SetButtonLook("shape", id) end,
-        "Match theme: a rounded square in Dark, a gold ring in Forever\nand a steel ring in Gray and Midnight.")
+        "Match theme: a rounded square in Dark, a gold ring in Forever and a steel ring in Gray and Midnight.")
     Dropdown("Button color", ns.BTN_COLOR_OPTIONS, function() return ns.DB.buttonLook.color end,
         function(id) ns.SetButtonLook("color", id) end,
         "The color of the speech bubble and of the glow for unread whispers.")
@@ -562,7 +564,7 @@ local function CreateSettings()
         function() return ns.DB.compact end, function(v) ns.DB.compact = v; RelayoutAllButtons() end)
 
     Section("Window buttons")
-    Check("Show as icons in the title bar", "The buttons below as small icons next to the gear\n(hover one to see what it does).\nOff: a row of text buttons under the title bar.",
+    Check("Show as icons in the title bar", "The buttons below as small icons next to the gear (hover one to see what it does).\nOff: a row of text buttons under the title bar.",
         function() return ns.DB.actionIcons end, function(v) ns.DB.actionIcons = v; RelayoutAllButtons() end)
     local function ButtonCheck(id, label, tip)
         Check(label, tip, function() return ns.DB.buttons[id] end,
@@ -580,7 +582,7 @@ local function CreateSettings()
     ------------------------------------------------------------------
     Page("Chat")
     Section("Quick replies")
-    Check("Shift-click to send", "On: clicking a reply only puts it in the whisper box;\nhold Shift and click to send it right away.\nOff: a click sends it, right-click puts it in the box.",
+    Check("Shift-click to send", "On: clicking a reply only puts it in the whisper box; hold Shift and click to send it right away.\nOff: a click sends it, right-click puts it in the box.",
         function() return ns.DB.replyShiftSend end,
         function(v)
             ns.DB.replyShiftSend = v
@@ -589,11 +591,11 @@ local function CreateSettings()
     Note("Add, reorder and delete replies with the Replies button in a whisper window.")
 
     Section("Main chat")
-    Check("Reply key opens DMme", "The game's Reply key (R by default) opens the conversation\nwith whoever last whispered you in DMme, instead of the main chat box.",
+    Check("Reply key opens DMme", "The game's Reply key (R by default) opens the conversation with whoever last whispered you in DMme, instead of the main chat box.",
         function() return ns.DB.replyKey end, function(v) ns.DB.replyKey = v; ns.ApplyReplyKey() end)
-    Check("Move /w and /r to DMme", "Typing /w name or /r in the main chat box opens the DMme\nwindow for that player instead.",
+    Check("Move /w and /r to DMme", "Typing /w name or /r in the main chat box opens the DMme window for that player instead.",
         function() return ns.DB.redirectWhisper end, function(v) ns.DB.redirectWhisper = v end)
-    Check("Show notices in conversations", "Short lines in the window when a whisper wasn't delivered,\nwhen they reply that they're away or busy, and when they\ncome online or go offline.",
+    Check("Show notices in conversations", "Short lines in the window when a whisper wasn't delivered, when they reply that they're away or busy, and when they come online or go offline.",
         function() return ns.DB.notices end, function(v) ns.DB.notices = v end)
 
     Section("Busy auto-reply")
@@ -606,7 +608,7 @@ local function CreateSettings()
     })
 
     Section("Spam filter")
-    Check("Block spam whispers", "Drops whispers that contain one of your spam words\n(gold sellers, boosting ads...). Never blocks friends, guild,\nyour group, Battle.net, or people you already talk to.",
+    Check("Block spam whispers", "Drops whispers that contain one of your spam words (gold sellers, boosting ads...). Never blocks friends, guild, your group, Battle.net, or people you already talk to.",
         function() return ns.DB.spamFilter end, function(v) ns.DB.spamFilter = v end)
     local spamInfo = Note("", "00 words  -  000 blocked in the last 7 days")
     refreshers[#refreshers + 1] = function()
@@ -635,9 +637,9 @@ local function CreateSettings()
         function() return ns.DB.menu.guild end, function(v) ns.DB.menu.guild = v end)
     Check("Open Whisper Window", nil,
         function() return ns.DB.menu.open end, function(v) ns.DB.menu.open = v end)
-    Check("Mute Whispers", "Mute someone for 1 hour, 24 hours, a week, a month or forever.\nTheir whispers open no window, play no sound and are hidden\nfrom the main chat. They can't tell they are muted.",
+    Check("Mute Whispers", "Mute someone for 1 hour, 24 hours, a week, a month or forever.\nTheir whispers open no window, play no sound and are hidden from the main chat. They can't tell they are muted.",
         function() return ns.DB.menu.mute end, function(v) ns.DB.menu.mute = v end)
-    Check("Copy Armory Link", "Shows the character's Armory web address, ready to copy\nwith Ctrl+C and paste in your browser.",
+    Check("Copy Armory Link", "Shows the character's Armory web address, ready to copy with Ctrl+C and paste in your browser.",
         function() return ns.DB.menu.armory end, function(v) ns.DB.menu.armory = v end)
     EndPage()
 
@@ -654,7 +656,7 @@ local function CreateSettings()
         },
         function() return ns.DB.logWho end,
         function(id) ns.DB.logWho = id end,
-        "Friends and guild: only conversations with friends, guild members,\nBattle.net friends and people you pinned are saved.\nAlready saved history is kept either way.")
+        "Friends and guild: only conversations with friends, guild members, Battle.net friends and people you pinned are saved.\nAlready saved history is kept either way.")
     Dropdown("Keep history for", KEEP_OPTIONS,
         function() return ns.DB.logKeep end,
         function(id) if id ~= ns.DB.logKeep then SetLogKeep(id) end end,
@@ -978,5 +980,5 @@ function DMme_OnAddonCompartmentEnter(_, menuButtonFrame)
 end
 
 function DMme_OnAddonCompartmentLeave()
-    GameTooltip:Hide()
+    HideTooltip()
 end

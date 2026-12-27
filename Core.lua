@@ -1277,6 +1277,16 @@ local function SkinHeader(header, bottom)
     end)
 end
 
+-- Centre `region` in the header band of window f, x from its "LEFT" or "RIGHT"
+-- edge. bottom: as given to SkinHeader. The game styles' border covers the top
+-- of the header, so the middle is a little lower there.
+local function PlaceInHeader(region, f, side, x, bottom)
+    OnTheme(function(game)
+        region:ClearAllPoints()
+        region:SetPoint(side, f, "TOP" .. side, x, -((game and 5 or 1) + bottom) / 2)
+    end)
+end
+
 -- Colour of a chat type from the game's chat settings (so it matches the
 -- player's own whisper colours), with a fallback.
 local function ChatRGB(kind, r, g, b)
@@ -1855,6 +1865,7 @@ ns.KeyHighlight = KeyHighlight
 ns.KeyTextRGB = KeyTextRGB
 ns.KeyColorize = KeyColorize
 ns.SkinHeader = SkinHeader
+ns.PlaceInHeader = PlaceInHeader
 ns.LogEntry = LogEntry
 ns.SOUND_OPTIONS = SOUND_OPTIONS
 ns.PlayWhisperSound = PlayWhisperSound
