@@ -804,6 +804,7 @@ local function SendPart(key, text)
             ns.sendBlocked = nil
             return false, "locked"
         end
+        ns.lockedTold = nil -- it went through: explain again next time
     end
     return true
 end
@@ -811,11 +812,15 @@ end
 -- DMme can't (or won't) send here: say so, and open the normal chat box
 -- already whispering this person (so a two-part name isn't split the way
 -- "/w Bear Minimum" would be). The text stays in the DMme box.
+-- The explanation is printed once until the game lets addons whisper again
+-- (ns.lockedTold is cleared in SendPart and in Whispers.lua).
 local function WhisperByHand(key)
     if Paused() then
         Print("DMme is paused in battlegrounds and arenas. Whisper " .. ShortName(key) .. " in the normal chat.")
-    else
-        Print("The game doesn't let addons whisper here. Whisper " .. ShortName(key) .. " in the normal chat.")
+    elseif not ns.lockedTold then
+        ns.lockedTold = true
+        Print("The game blocks addon whispers right now, often during boss fights. Try again after the fight, or whisper " ..
+            ShortName(key) .. " in the normal chat.")
     end
     local name = TargetName(key)
     if ChatFrame_SendTell then

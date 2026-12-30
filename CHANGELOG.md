@@ -1,3 +1,8 @@
+# DMme 1.14.1
+
+- When the game blocks a whisper from DMme outside battlegrounds, the message now says that it often happens during boss fights and that you can try again after the fight. Before, it sounded like you couldn't whisper anywhere in the dungeon.
+- That message shows once instead of every time you press Enter. Your text stays in the DMme box, and the normal chat box still opens to the same person.
+
 # DMme 1.14.0
 
 - Tooltips are shorter. Tabs, the minimap button and the floating button now say "Hold Shift for controls", and holding Shift shows what the clicks and drags do.

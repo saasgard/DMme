@@ -745,6 +745,7 @@ events:RegisterEvent("CHAT_MSG_WHISPER")
 events:RegisterEvent("CHAT_MSG_WHISPER_INFORM")
 events:RegisterEvent("PLAYER_REGEN_ENABLED") -- combat ended: open held-back windows
 pcall(events.RegisterEvent, events, "CAUTIONARY_CHAT_MESSAGE") -- a hidden ("inappropriate") line was revealed
+pcall(events.RegisterEvent, events, "ADDON_RESTRICTION_STATE_CHANGED") -- addon chat locked or unlocked
 pcall(events.RegisterEvent, events, "CHAT_MSG_BN_WHISPER")
 pcall(events.RegisterEvent, events, "CHAT_MSG_BN_WHISPER_INFORM")
 
@@ -824,6 +825,12 @@ events:SetScript("OnEvent", function(self, event, ...)
             Print("|cffff5555The game blocked|r " .. tostring(func) ..
                 " |cff9a9aa8(" .. event .. ")|r - please report this line.")
         end
+        return
+    elseif event == "ADDON_RESTRICTION_STATE_CHANGED" then
+        -- addons can whisper again: explain the next refusal (WhisperByHand)
+        local kind, state = ...
+        local kinds, states = Enum and Enum.AddOnRestrictionType, Enum and Enum.AddOnRestrictionState
+        if kinds and states and kind == kinds.Chat and state == states.Inactive then ns.lockedTold = nil end
         return
     elseif event == "PLAYER_REGEN_ENABLED" then
         -- combat over: open the windows that were held back

@@ -20,7 +20,17 @@ date, time = os.date, os.time
 wipe = function(t) for k in pairs(t) do t[k] = nil end return t end
 tinsert, tremove = table.insert, table.remove
 hooksecurefunc = function() end
-CreateFrame = function() return Dummy() end
+local onEvent = {} -- every OnEvent handler set while loading, in order
+CreateFrame = function()
+    local f = Dummy()
+    f.SetScript = function(_, what, fn) if what == "OnEvent" then onEvent[#onEvent + 1] = fn end end
+    return f
+end
+local sentTo = {} -- who whispers went to
+local refuse -- set: the game refuses the whisper
+SendChatMessage = function(_, _, _, to)
+    if refuse then refuse() else sentTo[#sentTo + 1] = to end
+end
 CreateFont = function() return Dummy() end
 ChatFontNormal, GameTooltip, DEFAULT_CHAT_FRAME, UIParent = Dummy(), Dummy(), Dummy(), Dummy()
 UISpecialFrames, StaticPopupDialogs, SlashCmdList = {}, {}, {}
@@ -44,12 +54,14 @@ GetBindingKey = function() end
 -- Load the addon
 ----------------------------------------------------------------------
 local ns = {}
+local whisperEvent -- the OnEvent handler of Whispers.lua
 local toc = assert(io.open("DMme.toc"))
 for line in toc:lines() do
     local file = line:match("^([%w_]+%.lua)%s*$")
     if file then
         local chunk = assert(loadfile(file))
         chunk("DMme", ns)
+        if file == "Whispers.lua" then whisperEvent = onEvent[#onEvent] end
     end
 end
 toc:close()
@@ -411,6 +423,42 @@ eq(placed[3] .. placed[5], "TOPLEFT-17", "header middle in Dark")
 ns.DB.theme = "classic"
 ns.PlaceInHeader(region, "f", "RIGHT", -6, 33)
 eq(placed[3] .. placed[5], "TOPRIGHT-19", "header middle in Forever")
+
+----------------------------------------------------------------------
+-- A refused whisper is explained once, until addons can whisper again
+----------------------------------------------------------------------
+local said, told, locked = 0, nil, true
+local realChat, realChatInfo = DEFAULT_CHAT_FRAME, C_ChatInfo
+DEFAULT_CHAT_FRAME = { AddMessage = function(_, m) if m:find("blocks addon whispers", 1, true) then said = said + 1 end end }
+C_ChatInfo = { InChatMessagingLockdown = function() return locked end }
+ChatFrame_SendTell = function(name) told = name end
+Enum = { AddOnRestrictionType = { Combat = 0, Chat = 5 }, AddOnRestrictionState = { Inactive = 0, Active = 2 } }
+eq(ns.SendWhisperTo("Bob", "hi"), false, "a locked whisper is not sent")
+eq(told, "Bob", "the normal chat box opens for them")
+told = nil
+ns.SendWhisperTo("Bob", "hi")
+eq(said, 1, "the refusal is explained once")
+eq(told, "Bob", "the chat box still opens the second time")
+whisperEvent({}, "ADDON_RESTRICTION_STATE_CHANGED", 0, 0)
+ns.SendWhisperTo("Bob", "hi")
+eq(said, 1, "another restriction ending changes nothing")
+whisperEvent({}, "ADDON_RESTRICTION_STATE_CHANGED", 5, 0)
+ns.SendWhisperTo("Bob", "hi")
+eq(said, 2, "explained again after chat was unlocked")
+eq(#sentTo, 0, "nothing was sent while locked")
+locked = false
+eq(ns.SendWhisperTo("Bob", "hi"), true, "sent when unlocked")
+eq(sentTo[1], "Bob", "sent to the right person")
+locked = true
+ns.SendWhisperTo("Bob", "hi")
+eq(said, 3, "explained again after a whisper went through")
+-- the lock check says no, but the game refuses the send itself
+locked, ns.lockedTold = false, nil
+refuse = function() whisperEvent({}, "ADDON_ACTION_BLOCKED", "DMme", "UNKNOWN()") end
+eq(ns.SendWhisperTo("Bob", "hi"), false, "a refused send is noticed")
+ns.SendWhisperTo("Bob", "hi")
+eq(said, 4, "a refused send is explained once too")
+DEFAULT_CHAT_FRAME, C_ChatInfo, ChatFrame_SendTell, Enum = realChat, realChatInfo, nil, nil
 
 print(("%d passed, %d failed"):format(passed, failed))
 if failed > 0 then os.exit(1) end
